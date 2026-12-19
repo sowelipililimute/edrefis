@@ -202,6 +202,7 @@ pub fn field_system<W: World>(world: &mut W) {
 
                     if level.0 % 100 != 99 {
                         level.0 += 1;
+                        world.dirty::<&Level>(uid);
                     }
                     if next.collides_with(&well, 0, 0, next.rotation) {
                         *state = GameState::GameOver {

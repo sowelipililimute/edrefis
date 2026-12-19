@@ -1312,6 +1312,7 @@ dependencies = [
  "futures-util",
  "hecs",
  "logic",
+ "nanoserde",
  "tokio",
  "tokio-tungstenite",
 ]

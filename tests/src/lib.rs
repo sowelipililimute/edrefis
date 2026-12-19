@@ -12,7 +12,8 @@ use logic::randomizer::Randomizer;
 use logic::well::Well;
 use logic::{field::spawn_field, proto::ServerToClient};
 use nanoserde::{DeJson, SerJson};
-use server::server::{HISTORY_TICKS, MAX_INPUT_LEAD, Server};
+use server::connections::Connections;
+use server::server::{HISTORY_TICKS, MAX_INPUT_LEAD, Server, ServerPeer};
 use std::time::Duration;
 use std::{collections::HashMap, sync::Arc};
 use tokio::sync::watch::error::RecvError;
@@ -20,7 +21,7 @@ use tokio::sync::{oneshot, watch};
 use tokio::time::interval;
 use tokio::{io::duplex, sync::Mutex};
 use tokio_stream::wrappers::IntervalStream;
-use tokio_tungstenite::{accept_async, client_async, tungstenite::protocol::Message};
+use tokio_tungstenite::{client_async, tungstenite::protocol::Message};
 
 struct Pair {
     client: Arc<Mutex<Client>>,
@@ -41,8 +42,8 @@ impl Pair {
     async fn run_server<TFunc: FnOnce(&mut Server) -> () + Send + 'static>(&self, server: TFunc) {
         let (tx, rx) = oneshot::channel();
         self.queue_server(|peer| {
-            tx.send(()).unwrap();
             server(peer);
+            tx.send(()).unwrap();
         })
         .await;
 
@@ -52,8 +53,8 @@ impl Pair {
     async fn run_client<TFunc: FnOnce(&mut Client) -> () + Send + 'static>(&self, client: TFunc) {
         let (tx, rx) = oneshot::channel();
         self.queue_client(|peer| {
-            tx.send(()).unwrap();
             client(peer);
+            tx.send(()).unwrap();
         })
         .await;
 
@@ -95,88 +96,80 @@ impl Pair {
 }
 
 fn make_pair() -> Pair {
-    let (client_io, server_io) = duplex(64 * 1024);
-    let client = Arc::new(Mutex::new(Client::new()));
+    let [pair] = make_players();
+    pair
+}
+
+fn make_players<const N: usize>() -> [Pair; N] {
+    let mut connections = Connections::default();
     let server = Arc::new(Mutex::new(Server::new()));
-    let client_clone = client.clone();
-    let server_clone = server.clone();
-    let (client_tick_tx, client_tick_rx) = watch::channel(());
     let (server_tick_tx, server_tick_rx) = watch::channel(());
-
-    tokio::spawn(async move {
-        let (mut client_ws_stream, _response) =
-            client_async("ws://localhost/", client_io).await.unwrap();
-        let mut tick_stream = IntervalStream::new(interval(Duration::from_secs_f64(1f64 / 60f64)));
-
-        loop {
-            tokio::select! {
-                tick = tick_stream.next() => {
-                    if let Some(_) = tick {
-                        let mut cli = client.lock().await;
-                        cli.drain_events();
-                        while let Some(packet) = cli.outgoing_packets.pop_front() {
-                            client_ws_stream.feed(Message::Text(packet.serialize_json().into())).await.unwrap();
-                        }
-                        client_ws_stream.flush().await.unwrap();
-                        client_tick_tx.send(()).unwrap();
-                    } else {
-                        break
-                    }
-                }
-                msg = client_ws_stream.next() => {
-                    if let Some(msg) = msg {
-                        if let Message::Text(text) = msg.unwrap() {
-                            let packet: ServerToClient = DeJson::deserialize_json(text.as_str()).unwrap();
-                            client.lock().await.queue_packet(packet);
-                        }
-                    } else {
-                        break
-                    }
-                }
-            }
+    let players = std::array::from_fn(|_| {
+        let (client_io, server_io) = duplex(64 * 1024);
+        connections.accept(server_io);
+        let (client_tick_tx, client_ticks) = watch::channel(());
+        let client = Arc::new(Mutex::new(Client::new()));
+        tokio::spawn(run_client_socket(client_io, client.clone(), client_tick_tx));
+        Pair {
+            client,
+            client_ticks,
+            server: server.clone(),
+            server_ticks: server_tick_rx.clone(),
         }
     });
 
     tokio::spawn(async move {
-        let mut server_ws_stream = accept_async(server_io).await.unwrap();
-        let mut tick_stream = IntervalStream::new(interval(Duration::from_secs_f64(1f64 / 60f64)));
-
+        let mut ticks = interval(Duration::from_secs_f64(1.0 / 60.0));
         loop {
-            tokio::select! {
-                tick = tick_stream.next() => {
-                    if let Some(_) = tick {
-                        let mut serv = server.lock().await;
-                        serv.drain_events();
-                        serv.tick();
-                        while let Some(packet) = serv.outgoing_packets.pop_front() {
-                            server_ws_stream.feed(Message::Text(packet.1.serialize_json().into())).await.unwrap();
-                        }
-                        server_ws_stream.flush().await.unwrap();
-                        server_tick_tx.send(()).unwrap();
-                    } else {
-                        break
-                    }
-                }
-                msg = server_ws_stream.next() => {
-                    if let Some(msg) = msg {
-                        if let Message::Text(text) = msg.unwrap() {
-                            let packet: ClientToServer = DeJson::deserialize_json(text.as_str()).unwrap();
-                            server.lock().await.queue_packet((0u32, packet));
-                        }
-                    } else {
-                        break
-                    }
-                }
+            ticks.tick().await;
+            connections.tick(&mut *server.lock().await);
+            if server_tick_tx.send(()).is_err() {
+                break;
             }
         }
     });
+    players
+}
 
-    Pair {
-        client: client_clone,
-        client_ticks: client_tick_rx,
-        server: server_clone,
-        server_ticks: server_tick_rx,
+async fn run_client_socket(
+    client_io: tokio::io::DuplexStream,
+    client: Arc<Mutex<Client>>,
+    client_tick_tx: watch::Sender<()>,
+) {
+    let (mut client_ws_stream, _response) =
+        client_async("ws://localhost/", client_io).await.unwrap();
+    let mut tick_stream = IntervalStream::new(interval(Duration::from_secs_f64(1f64 / 60f64)));
+
+    loop {
+        tokio::select! {
+            tick = tick_stream.next() => {
+                if let Some(_) = tick {
+                    let mut cli = client.lock().await;
+                    cli.drain_events();
+                    while let Some(packet) = cli.outgoing_packets.pop_front() {
+                        client_ws_stream.feed(Message::Text(packet.serialize_json().into())).await.unwrap();
+                    }
+                    client_ws_stream.flush().await.unwrap();
+                    if client_tick_tx.send(()).is_err() {
+                        break;
+                    }
+                } else {
+                    break
+                }
+            }
+            msg = client_ws_stream.next() => {
+                if let Some(msg) = msg {
+                    if let Message::Text(text) = msg.unwrap() {
+                        let packet: ServerToClient = DeJson::deserialize_json(text.as_str()).unwrap();
+                        client.lock().await.queue_packet(packet);
+                    }
+                } else {
+                    break
+                }
+            }
+        }
     }
+    client.lock().await.disconnect();
 }
 
 #[test]
@@ -363,7 +356,7 @@ fn field_system_dirties_changed_components() {
 
 #[tokio::test]
 async fn client_server_basics() {
-    let pair = make_pair();
+    let mut pair = make_pair();
 
     pair.run_server(|server| {
         assert_eq!(server.world.iter().count(), 0);
@@ -375,6 +368,7 @@ async fn client_server_basics() {
         client.connect();
     })
     .await;
+    pair.wait_both_ticks(5).await.unwrap();
 
     pair.run_server(|server| {
         assert_eq!(server.world.iter().count(), 1);
@@ -383,8 +377,121 @@ async fn client_server_basics() {
 
     pair.run_client(|client| {
         assert_eq!(client.world.iter().count(), 1);
+        assert!(client.state.owned_field().is_some());
     })
     .await;
+}
+
+#[tokio::test]
+async fn sockets_own_distinct_fields_and_disconnect_independently() {
+    let [first, mut second] = make_players();
+    first.run_client(|client| client.connect()).await;
+    second.run_client(|client| client.connect()).await;
+    second.wait_both_ticks(8).await.unwrap();
+
+    let ids = {
+        let server = second.server.lock().await;
+        [0, 1].map(|id| {
+            server
+                .world
+                .net_id(server.state.clients[&id].field)
+                .unwrap()
+        })
+    };
+    assert_ne!(ids[0], ids[1]);
+    for (player, id) in [&first, &second].into_iter().zip(ids) {
+        let client = player.client.lock().await;
+        assert_eq!(client.world.iter().count(), 2);
+        let field = client.state.owned_field().unwrap();
+        assert_eq!(client.world.get::<&Remote>(field).unwrap().0, id);
+    }
+
+    first.run_client(|client| client.send_input(left())).await;
+    second.wait_both_ticks(10).await.unwrap();
+    {
+        let server = second.server.lock().await;
+        let [first_x, second_x] = [0, 1].map(|id| {
+            let field = server.state.clients[&id].field;
+            match &*server.world.get::<&GameState>(field).unwrap() {
+                GameState::ActivePiece { piece } => piece.x,
+                _ => panic!("expected an active piece"),
+            }
+        });
+        assert!(first_x < second_x);
+    }
+
+    let disconnected = first.client.clone();
+    drop(first);
+    second.wait_both_ticks(8).await.unwrap();
+    assert_eq!(disconnected.lock().await.state.owned_field_id, None);
+    let server = second.server.lock().await;
+    assert_eq!(server.state.clients.len(), 1);
+    assert_eq!(server.world.iter().count(), 1);
+    assert_eq!(
+        server.world.net_id(server.state.clients[&1].field),
+        Some(ids[1])
+    );
+    let client = second.client.lock().await;
+    assert_eq!(client.world.iter().count(), 1);
+    assert_eq!(client.state.owned_field_id, Some(ids[1]));
+    assert!(client.state.owned_field().is_some());
+}
+
+#[test]
+fn disconnect_before_first_ack_removes_only_the_departed_field() {
+    let mut server = joined_server();
+    let mut client = Client::new();
+    let mut receive = |server: &mut Server| {
+        server.drain_events();
+        server.tick();
+        for (id, packet) in server.outgoing_packets.drain(..) {
+            if id == 0 {
+                client.queue_packet(packet);
+            }
+        }
+        client.drain_events();
+        (
+            client.world.iter().count(),
+            client.state.owned_field().unwrap(),
+        )
+    };
+    server.queue_packet((1, ClientToServer::Join));
+    let (count, field) = receive(&mut server);
+    assert_eq!(count, 2);
+    server.queue_disconnect(1);
+    assert_eq!(receive(&mut server), (1, field));
+}
+
+#[test]
+fn repeated_join_keeps_the_field_until_disconnect() {
+    let mut server = joined_server();
+    let original = server.state.clients[&0].field;
+    let original_id = server.world.net_id(original).unwrap();
+    send_inputs(&mut server, 0, vec![left()]);
+    server.tick();
+    server.queue_packet((0, ClientToServer::Join));
+    server.drain_events();
+    assert_eq!(server.world.iter().count(), 1);
+    assert_eq!(server.state.clients[&0].field, original);
+    assert_eq!(server.state.clients[&0].inputs_acked_at(), Some(Tick(0)));
+    assert!(matches!(server.outgoing_packets.back(),
+        Some((0, ServerToClient::Welcome { tick: Tick(1), field })) if *field == original_id));
+
+    server.queue_disconnect(0);
+    server.queue_disconnect(0);
+    server.drain_events();
+    assert!(server.outgoing_packets.is_empty());
+    assert!(server.state.clients.is_empty());
+    assert_eq!(server.world.iter().count(), 0);
+    server.queue_packet((0, ClientToServer::Join));
+    server.queue_packet((0, ClientToServer::Ack(Tick(0))));
+    server.queue_packet((0, ClientToServer::Ack(Tick(1))));
+    server.drain_events();
+    send_inputs(&mut server, 0, vec![left()]);
+    let new = &server.state.clients[&0];
+    assert_ne!(server.world.net_id(new.field).unwrap(), original_id);
+    assert_eq!(new.acked, None);
+    assert_eq!(new.inputs_acked_at(), None);
 }
 
 #[tokio::test]
@@ -430,6 +537,11 @@ async fn snapshots_replicate_changes_and_removals() {
 
     pair.run_client(|client| {
         assert_eq!(client.world.iter().count(), 0);
+        assert_eq!(client.state.owned_field(), None);
+        assert_eq!(client.state.owned_field_id, None);
+        client.outgoing_packets.clear();
+        client.send_input(left());
+        assert!(client.outgoing_packets.is_empty());
     })
     .await;
 
@@ -558,11 +670,14 @@ fn rollback_resends_corrected_state_to_acked_clients() {
     server.outgoing_packets.clear();
     run_ticks(&mut server, 1);
 
-    let Some((_, ServerToClient::Snapshot {
-        starting_from,
-        states,
-        ..
-    })) = server.outgoing_packets.pop_back()
+    let Some((
+        _,
+        ServerToClient::Snapshot {
+            starting_from,
+            states,
+            ..
+        },
+    )) = server.outgoing_packets.pop_back()
     else {
         panic!("expected a snapshot");
     };
@@ -591,14 +706,12 @@ fn inputs_too_far_ahead_are_dropped() {
 
 #[test]
 fn client_stamps_inputs_ahead_of_server_and_trims_acked() {
+    let server = joined_server();
     let snapshot = |current_tick: u32, inputs_acked_at: Option<u32>| ServerToClient::Snapshot {
         current_tick: Tick(current_tick),
         inputs_acked_at: inputs_acked_at.map(Tick),
         starting_from: None,
-        states: States {
-            entity_states: HashMap::new(),
-            removed: Vec::new(),
-        },
+        states: server.world.serialize(None),
     };
     let last_inputs = |client: &mut Client| match client.outgoing_packets.pop_back() {
         Some(ClientToServer::Inputs { starting_at, ticks }) => (starting_at, ticks.len()),
@@ -606,6 +719,10 @@ fn client_stamps_inputs_ahead_of_server_and_trims_acked() {
     };
 
     let mut client = Client::new();
+    client.queue_packet(server.outgoing_packets[0].1.clone());
+    client.drain_events();
+    assert!(client.state.owned_field_id.is_some());
+    assert_eq!(client.state.owned_field(), None);
     client.send_input(left());
     assert!(client.outgoing_packets.is_empty());
 

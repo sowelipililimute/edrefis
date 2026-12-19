@@ -19,6 +19,7 @@ pub struct ClientEndpoint;
 #[derive(Debug, Default)]
 pub struct ClientState {
     server_to_client_entities: HashMap<NetId, Entity>,
+    pub owned_field_id: Option<NetId>,
     pub ping: Duration,
     pub server_tick: Option<Tick>,
     next_input_tick: Option<Tick>,
@@ -26,6 +27,12 @@ pub struct ClientState {
 }
 
 impl ClientState {
+    pub fn owned_field(&self) -> Option<Entity> {
+        self.server_to_client_entities
+            .get(&self.owned_field_id?)
+            .copied()
+    }
+
     fn input_lead(&self) -> u32 {
         (self.ping.as_secs_f64() * TICKS_PER_SECOND).ceil() as u32 + INPUT_BUFFER_TICKS
     }
@@ -33,6 +40,7 @@ impl ClientState {
 
 pub trait ClientPeer {
     fn connect(&mut self);
+    fn disconnect(&mut self);
     fn send_input(&mut self, input: FrameInputs);
 }
 
@@ -47,17 +55,40 @@ impl Endpoint for ClientEndpoint {
             ServerToClient::Pong(secs, nanos) => {
                 peer.state.ping = peer.elapsed_time() - Duration::new(secs, nanos);
             }
-            ServerToClient::Welcome { tick } => todo!(),
+            ServerToClient::Welcome { tick, field } => {
+                peer.state.server_tick = peer.state.server_tick.max(Some(tick));
+                peer.state.owned_field_id = Some(field);
+            }
             ServerToClient::Snapshot {
                 current_tick,
                 inputs_acked_at,
-                states,
-                ..
+                starting_from,
+                mut states,
             } => {
+                if starting_from.is_none() {
+                    for id in peer.state.server_to_client_entities.keys() {
+                        if !states.entity_states.contains_key(id) {
+                            states.removed.push((*id, None));
+                        }
+                    }
+                }
                 peer.world
                     .apply_states(&mut peer.state.server_to_client_entities, &states);
                 peer.queue_send(ClientToServer::Ack(current_tick));
                 peer.state.server_tick = Some(current_tick);
+
+                if peer.state.owned_field().is_none() {
+                    if peer
+                        .state
+                        .owned_field_id
+                        .is_some_and(|id| states.removed.contains(&(id, None)))
+                    {
+                        peer.state.owned_field_id = None;
+                    }
+                    peer.state.unacked_inputs.clear();
+                    peer.state.next_input_tick = None;
+                    return;
+                }
 
                 if let Some(acked) = inputs_acked_at {
                     while peer
@@ -93,6 +124,10 @@ impl ClientPeer for Peer<ClientEndpoint> {
             instant.as_secs(),
             instant.subsec_nanos(),
         ));
+    }
+
+    fn disconnect(&mut self) {
+        *self = Self::new();
     }
 
     fn send_input(&mut self, input: FrameInputs) {

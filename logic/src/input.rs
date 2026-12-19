@@ -122,6 +122,7 @@ impl InputState {
                 self.inputs[input as usize] = 0;
             }
         }
+        self.previous = frame;
     }
     pub fn pressed(&self, input: Input) -> bool {
         self.inputs[input as usize] > 0

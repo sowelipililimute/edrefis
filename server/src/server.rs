@@ -14,6 +14,21 @@ pub const MAX_INPUT_LEAD: u32 = 120;
 
 pub struct ServerEndpoint;
 
+pub trait ServerPeer {
+    fn queue_disconnect(&mut self, client_id: u32);
+}
+
+impl ServerPeer for Server {
+    fn queue_disconnect(&mut self, client_id: u32) {
+        self.queue_run(Box::new(move |peer| {
+            if let Some(client) = peer.state.clients.remove(&client_id) {
+                let _ = peer.world.despawn(client.field);
+            }
+            peer.outgoing_packets.retain(|(id, _)| *id != client_id);
+        }));
+    }
+}
+
 #[derive(Default)]
 pub struct ServerState {
     pub clients: HashMap<u32, ClientRecord>,
@@ -107,17 +122,21 @@ impl Endpoint for ServerEndpoint {
     fn handle_packet(peer: &mut Peer<Self>, (client_id, packet): Self::Incoming) {
         match packet {
             ClientToServer::Join => {
-                let field = spawn_field(&mut peer.world);
-                peer.state.clients.insert(
-                    client_id,
-                    ClientRecord {
-                        joined_at: peer.world.tick(),
+                let tick = peer.world.tick();
+                let client = peer
+                    .state
+                    .clients
+                    .entry(client_id)
+                    .or_insert_with(|| ClientRecord {
+                        joined_at: tick,
                         acked: None,
-                        field,
+                        field: spawn_field(&mut peer.world),
                         received_inputs: BTreeMap::new(),
                         used_inputs: BTreeMap::new(),
-                    },
-                );
+                    });
+                if let Some(field) = peer.world.net_id(client.field) {
+                    peer.queue_send((client_id, ServerToClient::Welcome { tick, field }));
+                }
             }
             ClientToServer::Ping(secs, nanos) => {
                 peer.outgoing_packets
@@ -135,9 +154,11 @@ impl Endpoint for ServerEndpoint {
                 };
 
                 for (offset, input) in ticks.into_iter().enumerate() {
-                    let tick = Tick(starting_at.0 + offset as u32);
-
-                    if tick.0 > current_tick.0 + MAX_INPUT_LEAD
+                    let Some(tick) = starting_at.0.checked_add(offset as u32).map(Tick) else {
+                        break;
+                    };
+                    if tick < client.joined_at
+                        || tick.0 > current_tick.0.saturating_add(MAX_INPUT_LEAD)
                         || client.received_inputs.contains_key(&tick)
                     {
                         continue;
@@ -156,7 +177,9 @@ impl Endpoint for ServerEndpoint {
             }
             ClientToServer::Ack(tick) => {
                 if let Some(client) = peer.state.clients.get_mut(&client_id) {
-                    client.acked = client.acked.max(Some(tick));
+                    if tick >= client.joined_at && tick < peer.world.tick() {
+                        client.acked = client.acked.max(Some(tick));
+                    }
                 }
             }
         }

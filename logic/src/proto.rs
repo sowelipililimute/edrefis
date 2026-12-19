@@ -6,7 +6,7 @@ use nanoserde::{DeJson, SerJson};
 
 use crate::{
     input::FrameInputs,
-    net::{States, Tick},
+    net::{NetId, States, Tick},
 };
 
 #[derive(SerJson, DeJson, Clone)]
@@ -24,6 +24,7 @@ pub enum ClientToServer {
 pub enum ServerToClient {
     Welcome {
         tick: Tick,
+        field: NetId,
     },
     Snapshot {
         current_tick: Tick,
