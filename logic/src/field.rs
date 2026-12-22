@@ -2,21 +2,20 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-use hecs::Entity;
-use nanoserde::{DeJson, SerJson};
+use bevy::prelude::*;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     input::{FrameInputs, Input, InputState, PendingInput},
-    net::World,
     piece::Piece,
     randomizer::Randomizer,
     well::Well,
 };
 
-#[derive(Copy, Clone, Eq, PartialEq, Hash, SerJson, DeJson)]
+#[derive(Copy, Clone, Eq, PartialEq, Hash, Component, Serialize, Deserialize)]
 pub struct Level(pub u32);
 
-#[derive(Debug, Clone, SerJson, DeJson)]
+#[derive(Debug, Clone, Component, Serialize, Deserialize)]
 pub enum GameState {
     ActivePiece {
         piece: Piece,
@@ -97,10 +96,10 @@ pub fn level_to_gravity(level: u32) -> i32 {
     }
 }
 
-pub fn spawn_field<W: World>(world: &mut W) -> Entity {
+pub fn spawn_field(mut commands: Commands) {
     let mut randomizer = Randomizer::new();
 
-    world.spawn((
+    commands.spawn((
         Well::new(),
         randomizer.next_piece(),
         Level(0u32),
@@ -110,54 +109,52 @@ pub fn spawn_field<W: World>(world: &mut W) -> Entity {
         randomizer,
         InputState::default(),
         PendingInput(FrameInputs::default()),
-    ))
+    ));
 }
 
-pub fn set_input<W: World>(world: &mut W, field: Entity, frame: FrameInputs) {
-    if let Ok(mut p) = world.get::<&mut PendingInput>(field) {
+pub fn set_input(
+    mut q_pending_inputs: Query<&mut PendingInput>,
+    field: Entity,
+    frame: FrameInputs,
+) {
+    if let Ok(mut p) = q_pending_inputs.get_mut(field) {
         p.0 = frame;
     }
 }
 
-pub fn field_system<W: World>(world: &mut W) {
-    let tick = world.tick();
-    for (uid, well, next, level, state, randomizer, inputs, pending_input) in world
-        .query::<(
-            Entity,
-            &mut Well,
-            &mut Piece,
-            &mut Level,
-            &mut GameState,
-            &mut Randomizer,
-            &mut InputState,
-            &PendingInput,
-        )>()
-        .iter()
+pub fn field_system(
+    q_field: Query<(
+        Entity,
+        &mut Well,
+        &mut Piece,
+        &mut Level,
+        &mut GameState,
+        &mut Randomizer,
+        &mut InputState,
+        &PendingInput,
+    )>,
+) {
+    for (uid, mut well, mut next, mut level, mut state, mut randomizer, inputs, pending_input) in
+        q_field
     {
-        inputs.tick(tick, pending_input.0);
-        world.dirty::<&InputState>(uid);
+        // inputs.tick(tick, pending_input.0);
 
         if inputs.just_pressed(Input::DebugLevel) {
             level.0 += 50;
-            world.dirty::<&Level>(uid);
         }
 
-        world.dirty::<&GameState>(uid);
-        match state {
+        match *state {
             GameState::ActivePiece { ref mut piece } => {
-                piece.do_sonic(&well, inputs);
-                piece.do_rotate(&well, inputs);
-                piece.do_horizontal(&well, inputs);
-                piece.do_gravity(&well, inputs, level_to_gravity(level.0), true);
+                piece.do_sonic(&well, &*inputs);
+                piece.do_rotate(&well, &*inputs);
+                piece.do_horizontal(&well, &*inputs);
+                piece.do_gravity(&well, &*inputs, level_to_gravity(level.0), true);
 
-                if piece.do_lock(well, inputs) {
-                    world.dirty::<&Well>(uid);
-
+                if piece.do_lock(&mut *well, &*inputs) {
                     let cleared_rows = well.do_clear();
                     if cleared_rows.len() > 0 {
                         // sounds.line_clear();
                         level.0 += cleared_rows.len() as u32;
-                        world.dirty::<&Level>(uid);
 
                         let ticks_of_line_clear = 41;
                         let rows_to_lower = cleared_rows.iter().map(|x| x.0).collect::<Vec<i32>>();
@@ -184,8 +181,6 @@ pub fn field_system<W: World>(world: &mut W) {
                     *state = GameState::PlaceDelay {
                         ticks_remaining: 30,
                     };
-
-                    world.dirty::<&Well>(uid);
                 }
             }
             GameState::PlaceDelay {
@@ -198,22 +193,18 @@ pub fn field_system<W: World>(world: &mut W) {
                     } else if inputs.pressed(Input::CCW) || inputs.pressed(Input::CCW2) {
                         next.rotation = next.rotation.ccw();
                     }
-                    world.dirty::<&Piece>(uid);
 
                     if level.0 % 100 != 99 {
                         level.0 += 1;
-                        world.dirty::<&Level>(uid);
                     }
                     if next.collides_with(&well, 0, 0, next.rotation) {
                         *state = GameState::GameOver {
                             ticks_remaining: 60 * 5,
                         };
                     } else {
-                        next.do_gravity(&well, inputs, level_to_gravity(level.0), false);
+                        next.do_gravity(&well, &*inputs, level_to_gravity(level.0), false);
                         *state = GameState::ActivePiece { piece: *next };
                         *next = randomizer.next_piece();
-                        world.dirty::<&Piece>(uid);
-                        world.dirty::<&Randomizer>(uid);
                         // sounds.block_spawn(next.color);
                     }
                 }
@@ -232,8 +223,6 @@ pub fn field_system<W: World>(world: &mut W) {
                     };
                     *randomizer = new_randomizer;
                     level.0 = 0;
-
-                    world.dirty::<(&Piece, &Well, &GameState, &Randomizer, &Level)>(uid);
                 }
             }
         }

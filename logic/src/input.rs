@@ -2,9 +2,8 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-use nanoserde::{DeJson, SerJson};
-
-use crate::net::Tick;
+use bevy::prelude::*;
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Copy, Clone, Eq, PartialEq, Hash)]
 #[repr(u8)]
@@ -37,11 +36,11 @@ impl Input {
     ];
 }
 
-#[derive(Debug, Default, Copy, Clone, Eq, PartialEq, SerJson, DeJson)]
+#[derive(Debug, Default, Copy, Clone, Eq, PartialEq, Serialize, Deserialize, Component)]
 #[repr(transparent)]
 pub struct FrameInputs(u16);
 
-#[derive(Debug, Default, Clone, Copy)]
+#[derive(Debug, Default, Clone, Copy, Serialize, Deserialize, Component)]
 #[repr(transparent)]
 pub struct PendingInput(pub FrameInputs);
 
@@ -54,11 +53,11 @@ impl FrameInputs {
     }
 }
 
-#[derive(Debug, Clone, SerJson, DeJson, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, Component)]
 pub struct InputState {
     previous: FrameInputs,
     inputs: [u32; Input::COUNT],
-    input_tickstamps: [Tick; Input::COUNT],
+    input_tickstamps: [u32; Input::COUNT],
     inputs_up: [u32; Input::COUNT],
 }
 
@@ -106,7 +105,7 @@ impl InputState {
             _ => frame.is_set(code),
         }
     }
-    pub fn tick(&mut self, tick: Tick, frame: FrameInputs) {
+    pub fn tick(&mut self, tick: u32, frame: FrameInputs) {
         let rising = frame.0 & !self.previous.0;
         for i in Input::ALL {
             if rising & 1 << i as u16 != 0 {

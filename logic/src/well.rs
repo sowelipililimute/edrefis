@@ -2,9 +2,10 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-use nanoserde::{DeJson, SerJson};
+use bevy::prelude::*;
+use serde::{Deserialize, Serialize};
 
-#[derive(Copy, Clone, Debug, Eq, PartialEq, SerJson, DeJson)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub enum Block {
     Red,
     Orange,
@@ -16,7 +17,7 @@ pub enum Block {
 }
 
 #[repr(transparent)]
-#[derive(Copy, Clone, Debug, Eq, PartialEq, SerJson, DeJson)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct BlockDirections(u8);
 
 impl BlockDirections {
@@ -70,7 +71,7 @@ impl BlockDirections {
     }
 }
 
-#[derive(Copy, Clone, Debug, Eq, PartialEq, SerJson, DeJson)]
+#[derive(Copy, Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct Tile {
     pub color: Block,
     pub directions: BlockDirections,
@@ -79,7 +80,7 @@ pub struct Tile {
 pub const WELL_COLS: usize = 10;
 pub const WELL_ROWS: usize = 21;
 
-#[derive(SerJson, DeJson, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug, Component)]
 pub struct Well {
     pub blocks: [[Option<Tile>; WELL_COLS]; WELL_ROWS],
 }

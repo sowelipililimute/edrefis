@@ -7,7 +7,6 @@ use crate::{
     },
     graphics::Graphics,
     input::ClientInputs,
-    scene::{DrawContext, Scene, Transition, menu::Menu},
 };
 
 pub struct App<'surface> {

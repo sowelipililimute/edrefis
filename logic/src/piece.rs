@@ -4,12 +4,13 @@
 
 use std::cmp::max;
 
-use nanoserde::{DeJson, SerJson};
+use bevy::prelude::*;
+use serde::{Deserialize, Serialize};
 
 use crate::input::{Input, InputState};
 use crate::well::{Block, BlockDirections, Tile, Well, WELL_COLS, WELL_ROWS};
 
-#[derive(Copy, Clone, Debug, SerJson, DeJson)]
+#[derive(Copy, Clone, Debug, Serialize, Deserialize)]
 pub enum Rotation {
     R0,
     R90,
@@ -17,7 +18,7 @@ pub enum Rotation {
     R270,
 }
 
-#[derive(Copy, Clone, SerJson, DeJson, Debug)]
+#[derive(Copy, Clone, Serialize, Deserialize, Debug)]
 pub enum Rotations {
     IPiece,
     OPiece,
@@ -84,7 +85,7 @@ impl Rotation {
     }
 }
 
-#[derive(Copy, Clone, Debug, SerJson, DeJson)]
+#[derive(Copy, Clone, Debug, Serialize, Deserialize, Component)]
 pub struct Piece {
     pub rotation: Rotation,
     pub rotations: Rotations,

@@ -2,11 +2,12 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-use nanoserde::{DeJson, SerJson};
+use bevy::prelude::*;
+use serde::{Deserialize, Serialize};
 
 use crate::{piece::Piece, well::Block};
 
-#[derive(SerJson, DeJson, Clone)]
+#[derive(Serialize, Deserialize, Clone, Component)]
 pub enum Randomizer {
     TTATGM2P { seed: u32, history: [u8; 4] },
 }
