@@ -2,27 +2,156 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-use crate::gpu::{
-    camera::{Camera2D, TileCamera},
-    context::{Context, ContextError, Texture},
-    frame::{Frame, RenderTarget},
-    geometry::{rectangle, solid_rectangle},
-    pass::Pass,
-    text::TextRenderer,
+use bevy::{
+    asset::embedded_asset,
+    image::{ImageLoaderSettings, ImageSampler},
+    prelude::*,
+    sprite::Anchor,
+    window::PrimaryWindow,
 };
-use glam::{Vec2, Vec3};
 use logic::{
-    field::{Level, level_to_gravity},
+    field::{GameState, Level, level_to_gravity},
     piece::Piece,
-    well::{Block, BlockDirections, WELL_COLS, WELL_ROWS, Well},
+    well::{Block, BlockDirections, Tile, WELL_COLS, WELL_ROWS, Well},
 };
 
-fn lerp(a: f32, b: f32, f: f32) -> f32 {
-    a * (1.0 - f) + (b * f)
+const P: f32 = 1. / 8.;
+const WELL_BACKGROUND: Color = Color::linear_rgba(0., 0., 0., 0.8);
+const TILE_SHADOW: Color = Color::linear_rgba(0., 0., 0., 0.5);
+const TILE_OUTLINE: Color = Color::linear_rgba(0.9, 0.9, 0.9, 0.4);
+const TEXT_DIM: Color = Color::srgba_u8(255, 255, 255, 180);
+const VIEW_HEIGHT_TILES: f32 = 32.;
+const TEXT_TILE_PX: f32 = 20.;
+const VISIBLE_ROWS: f32 = WELL_ROWS as f32 - 1.;
+const FRAME_SIZE: Vec2 = Vec2::new(WELL_COLS as f32 + 2., VISIBLE_ROWS + 2.);
+const WELL_ORIGIN: Vec2 = Vec2::new(WELL_COLS as f32 / -2., VISIBLE_ROWS / -2. - 1.);
+const NEXT_ORIGIN: Vec2 = Vec2::new(-2., FRAME_SIZE.y / -2. - 5.);
+const HUD_ORIGIN: Vec2 = Vec2::new(FRAME_SIZE.x / 2. + 1., FRAME_SIZE.y / -2.);
+const ATLAS_COLS: usize = 16;
+const ATLAS_ROWS: usize = 8;
+const TILE_TEXELS: u32 = 8;
+const PIECE_CELLS: usize = 4;
+const BACKGROUND_COUNT: u32 = 11;
+
+mod layer {
+    pub const BACKGROUND: f32 = 0.;
+    pub const WELL_BACKGROUND: f32 = 1.;
+    pub const TILES: f32 = 2.;
+    pub const ACTIVE_PIECE: f32 = 3.;
+    pub const SHADOW: f32 = 4.;
+    pub const OUTLINE: f32 = 5.;
+    pub const LOCK_FADE: f32 = 6.;
+    pub const FRAME: f32 = 7.;
+    pub const NEXT_PIECE: f32 = 8.;
+    pub const HUD: f32 = 9.;
 }
 
-fn texture_index(block: Block) -> i32 {
-    match block {
+macro_rules! embed_assets {
+    ($app:expr, $($path:literal),* $(,)?) => {
+        $(embedded_asset!($app, $path);)*
+    };
+}
+
+pub struct GameViewPlugin;
+
+impl Plugin for GameViewPlugin {
+    fn build(&self, app: &mut App) {
+        embed_assets!(
+            app,
+            "gfx/tiles.png",
+            "gfx/frame.png",
+            "gfx/level000.png",
+            "gfx/level100.png",
+            "gfx/level200.png",
+            "gfx/level300.png",
+            "gfx/level400.png",
+            "gfx/level500.png",
+            "gfx/level600.png",
+            "gfx/level700.png",
+            "gfx/level800.png",
+            "gfx/level900.png",
+            "gfx/level1000.png",
+            "font/HankenGrotesk-Medium.ttf",
+            "font/HankenGrotesk-Bold.ttf",
+        );
+
+        app.insert_resource(ClearColor(Color::BLACK))
+            .init_resource::<TileSize>()
+            .add_systems(Startup, setup)
+            .add_systems(
+                Update,
+                (
+                    (fit_to_window, draw_hud, size_hud_text).chain(),
+                    draw_background,
+                    draw_well,
+                    draw_active_piece,
+                    draw_next_piece,
+                ),
+            );
+    }
+}
+
+#[derive(Resource, Default, PartialEq)]
+struct TileSize(f32);
+
+#[derive(Resource)]
+struct TileAtlas {
+    image: Handle<Image>,
+    layout: Handle<TextureAtlasLayout>,
+}
+
+impl TileAtlas {
+    fn sprite(&self, index: usize) -> Sprite {
+        Sprite {
+            custom_size: Some(Vec2::ONE),
+            ..Sprite::from_atlas_image(
+                self.image.clone(),
+                TextureAtlas {
+                    layout: self.layout.clone(),
+                    index,
+                },
+            )
+        }
+    }
+}
+
+#[derive(Resource)]
+struct Backgrounds(Vec<Handle<Image>>);
+
+#[derive(Component)]
+struct Background;
+
+#[derive(Component)]
+struct Board;
+
+#[derive(Component)]
+struct WellTiles;
+
+#[derive(Component)]
+struct ActiveTile;
+
+#[derive(Component)]
+struct LockFade;
+
+#[derive(Component)]
+struct NextTile;
+
+#[derive(Component)]
+struct Hud;
+
+#[derive(Component)]
+enum HudValue {
+    Gravity,
+    GravityUnit,
+    Level,
+    NextLevel,
+}
+
+#[derive(Component)]
+struct HudTextSize(f32);
+
+fn tile_index(color: Block, directions: BlockDirections) -> usize {
+    let row = match color {
         Block::Red => 0,
         Block::Orange => 1,
         Block::Yellow => 2,
@@ -30,74 +159,25 @@ fn texture_index(block: Block) -> i32 {
         Block::Cyan => 4,
         Block::Blue => 5,
         Block::Purple => 6,
-    }
+    };
+    row * ATLAS_COLS + directions.bits() as usize
 }
-
-struct GridAtlas {
-    cols: u32,
-    rows: u32,
-}
-
-impl GridAtlas {
-    fn uv(&self, col: u32, row: u32) -> (Vec2, Vec2) {
-        let size = Vec2::new(1. / self.cols as f32, 1. / self.rows as f32);
-        (Vec2::new(col as f32, row as f32) * size, size)
-    }
-}
-
-const TILES_ATLAS: GridAtlas = GridAtlas { cols: 16, rows: 8 };
-
-pub struct Graphics {
-    tilemap: Texture,
-    backgrounds: Vec<Texture>,
-    frame: Texture,
-    score_buffer: glyphon::Buffer,
-}
-
-const BACKGROUNDS: &[&[u8]] = &[
-    include_bytes!("gfx/level000.png"),
-    include_bytes!("gfx/level100.png"),
-    include_bytes!("gfx/level200.png"),
-    include_bytes!("gfx/level300.png"),
-    include_bytes!("gfx/level400.png"),
-    include_bytes!("gfx/level500.png"),
-    include_bytes!("gfx/level600.png"),
-    include_bytes!("gfx/level700.png"),
-    include_bytes!("gfx/level800.png"),
-    include_bytes!("gfx/level900.png"),
-    include_bytes!("gfx/level1000.png"),
-];
 
 fn at<T, R: AsRef<[T]>>(rows: &[R], x: i32, y: i32) -> Option<&T> {
     let row = rows.get(usize::try_from(y).ok()?)?;
     row.as_ref().get(usize::try_from(x).ok()?)
 }
 
-const P: f32 = 1. / 8.;
-const WELL_BACKGROUND: wgpu::Color = wgpu::Color {
-    r: 0.,
-    g: 0.,
-    b: 0.,
-    a: 0.8,
-};
-const TILE_SHADOW: wgpu::Color = wgpu::Color {
-    r: 0.,
-    g: 0.,
-    b: 0.,
-    a: 0.5,
-};
-const VIEW_HEIGHT_TILES: f32 = 32.;
-const TEXT_TILE_PX: f32 = 20.;
-const VISIBLE_ROWS: f32 = WELL_ROWS as f32 - 1.;
-const FRAME_SIZE: Vec2 = Vec2::new(WELL_COLS as f32 + 2., VISIBLE_ROWS + 2.);
-const WELL_ORIGIN: Vec2 = Vec2::new(WELL_COLS as f32 / -2., VISIBLE_ROWS / -2. - 1.);
-const NEXT_ORIGIN: Vec2 = Vec2::new(-2., FRAME_SIZE.y / -2. - 5.);
+fn tile_position(position: Vec2, z: f32) -> Vec3 {
+    Vec3::new(position.x, -position.y, z)
+}
 
-pub fn tile_camera(origin: Vec2) -> TileCamera {
-    TileCamera {
-        height_tiles: VIEW_HEIGHT_TILES,
-        origin,
-    }
+fn placed(sprite: Sprite, position: Vec2, z: f32) -> impl Bundle {
+    (
+        sprite,
+        Anchor::TOP_LEFT,
+        Transform::from_translation(tile_position(position, z)),
+    )
 }
 
 fn edge_rect(dx: i32, dy: i32) -> (Vec2, Vec2) {
@@ -106,308 +186,313 @@ fn edge_rect(dx: i32, dy: i32) -> (Vec2, Vec2) {
     (Vec2::new(pos(dx), pos(dy)), Vec2::new(len(dx), len(dy)))
 }
 
-impl Graphics {
-    pub fn new(ctx: &Context, text: &mut TextRenderer) -> Result<Graphics, ContextError> {
-        let tilemap =
-            ctx.texture_from_png(include_bytes!("gfx/tiles.png"), wgpu::FilterMode::Nearest)?;
+fn piece_cells(piece: &Piece) -> impl Iterator<Item = (Vec2, usize)> {
+    let map = piece.rotations.piece_map()[piece.rotation];
+    let color = piece.color;
 
-        let frame =
-            ctx.texture_from_png(include_bytes!("gfx/frame.png"), wgpu::FilterMode::Nearest)?;
-        let mut buffer = text.create_buffer();
-        Graphics::score_text(&mut buffer, text, 0, Level(0));
+    map.iter().enumerate().flat_map(move |(i, row)| {
+        row.iter()
+            .enumerate()
+            .filter(|(_, filled)| **filled)
+            .map(move |(j, _)| {
+                let check = |dx, dy| {
+                    at(map, j as i32 + dx, i as i32 + dy)
+                        .copied()
+                        .unwrap_or(false)
+                };
+                let directions =
+                    BlockDirections::new(check(0, -1), check(0, 1), check(-1, 0), check(1, 0));
 
-        let backgrounds = BACKGROUNDS
-            .iter()
-            .map(|png| ctx.texture_from_png(png, wgpu::FilterMode::Linear))
-            .collect::<Result<Vec<_>, _>>()?;
+                (Vec2::new(j as f32, i as f32), tile_index(color, directions))
+            })
+    })
+}
 
-        Ok(Graphics {
-            tilemap,
-            frame,
-            score_buffer: buffer,
-            backgrounds,
-        })
-    }
-    pub fn score_text(
-        buffer: &mut glyphon::Buffer,
-        text: &mut TextRenderer,
-        gravity: i32,
-        level: Level,
-    ) {
-        let attrs = glyphon::Attrs::new()
-            .family(glyphon::Family::Name("Hanken Grotesk"))
-            .weight(glyphon::Weight::MEDIUM)
-            .color(glyphon::Color::rgba(255, 255, 255, 180));
+fn setup(
+    mut commands: Commands,
+    assets: Res<AssetServer>,
+    mut layouts: ResMut<Assets<TextureAtlasLayout>>,
+) {
+    let pixel_art = |path: &'static str| -> Handle<Image> {
+        assets
+            .load_builder()
+            .with_settings(|settings: &mut ImageLoaderSettings| {
+                settings.sampler = ImageSampler::nearest();
+            })
+            .load(path)
+    };
 
-        let is_20g = gravity >= 256;
-        let gravity_amount = if !is_20g { gravity / 2 } else { gravity / 256 };
+    let atlas = TileAtlas {
+        image: pixel_art("embedded://client/gfx/tiles.png"),
+        layout: layouts.add(TextureAtlasLayout::from_grid(
+            UVec2::splat(TILE_TEXELS),
+            ATLAS_COLS as u32,
+            ATLAS_ROWS as u32,
+            None,
+            None,
+        )),
+    };
+    let backgrounds: Vec<Handle<Image>> = (0..BACKGROUND_COUNT)
+        .map(|i| assets.load(format!("embedded://client/gfx/level{:03}.png", i * 100)))
+        .collect();
 
-        text.set_buffer_text(
-            buffer,
-            [
-                (
-                    "Gravity\n",
-                    attrs.metrics(glyphon::Metrics::relative(24., 1.2)),
-                ),
-                (
-                    &format!("{}", gravity_amount),
-                    attrs
-                        .metrics(glyphon::Metrics::relative(32., 1.2))
-                        .weight(glyphon::Weight::BOLD)
-                        .color(glyphon::Color::rgba(255, 255, 255, 255)),
-                ),
-                if is_20g {
-                    ("G", attrs.metrics(glyphon::Metrics::relative(32., 1.2)))
-                } else {
-                    (" /128", attrs.metrics(glyphon::Metrics::relative(24., 1.2)))
+    commands.spawn((Camera2d, Msaa::Off));
+
+    commands.spawn((
+        Background,
+        Sprite::from_image(backgrounds[0].clone()),
+        Transform::from_xyz(0., 0., layer::BACKGROUND),
+    ));
+
+    commands
+        .spawn((Board, Transform::default(), Visibility::default()))
+        .with_children(|board| {
+            board.spawn(placed(
+                Sprite::from_color(WELL_BACKGROUND, Vec2::new(WELL_COLS as f32, VISIBLE_ROWS)),
+                WELL_ORIGIN + Vec2::Y,
+                layer::WELL_BACKGROUND,
+            ));
+            board.spawn((
+                WellTiles,
+                Transform::from_translation(tile_position(WELL_ORIGIN, 0.)),
+                Visibility::default(),
+            ));
+            board.spawn(placed(
+                Sprite {
+                    custom_size: Some(FRAME_SIZE),
+                    ..Sprite::from_image(pixel_art("embedded://client/gfx/frame.png"))
                 },
-                ("\n", attrs),
-                (
-                    "Level\n",
-                    attrs.metrics(glyphon::Metrics::relative(24., 1.2)),
-                ),
-                (
-                    &format!("{}", level.0),
-                    attrs
-                        .metrics(glyphon::Metrics::relative(32., 1.2))
-                        .weight(glyphon::Weight::BOLD)
-                        .color(glyphon::Color::rgba(255, 255, 255, 255)),
-                ),
-                (" /", attrs.metrics(glyphon::Metrics::relative(24., 1.2))),
-                (
-                    &format!("{}\n", ((level.0 / 100) + 1) * 100),
-                    attrs.metrics(glyphon::Metrics::relative(24., 1.2)),
-                ),
-            ],
-            attrs,
-        );
-    }
-    pub fn queue_well_bg(pass: &mut Pass) {
-        pass.draw(&solid_rectangle(
-            WELL_ORIGIN + Vec2::Y,
-            Vec2::new(WELL_COLS as f32, VISIBLE_ROWS),
-            WELL_BACKGROUND,
-        ));
-    }
-    pub fn queue_piece(&self, piece: &Piece, respect_position: bool, pass: &mut Pass) {
-        let rotation = piece.rotations.piece_map()[piece.rotation];
-        for (i, row) in rotation.iter().enumerate() {
-            for (j, col) in row.iter().enumerate() {
-                if *col {
-                    let bx = if respect_position { piece.x as f32 } else { 0. } + j as f32;
-                    let by = if respect_position { piece.y as f32 } else { 0. } + i as f32;
+                FRAME_SIZE / -2.,
+                layer::FRAME,
+            ));
 
-                    let check = |dx, dy| {
-                        at(rotation, j as i32 + dx, i as i32 + dy)
-                            .copied()
-                            .unwrap_or(false)
-                    };
-
-                    let up = check(0, -1);
-                    let down = check(0, 1);
-                    let left = check(-1, 0);
-                    let right = check(1, 0);
-
-                    let (uv_pos, uv_size) = TILES_ATLAS.uv(
-                        BlockDirections::new(up, down, left, right).bits() as u32,
-                        texture_index(piece.color) as u32,
-                    );
-
-                    pass.draw(&rectangle(
-                        Vec3::new(bx, by, 0.),
-                        1.,
-                        1.,
-                        uv_pos,
-                        uv_size,
-                        wgpu::Color::WHITE,
-                    ));
-                }
+            for _ in 0..PIECE_CELLS {
+                board.spawn((
+                    ActiveTile,
+                    Visibility::Hidden,
+                    placed(atlas.sprite(0), WELL_ORIGIN, layer::ACTIVE_PIECE),
+                ));
+                board.spawn((
+                    LockFade,
+                    Visibility::Hidden,
+                    placed(
+                        Sprite::from_color(Color::NONE, Vec2::ONE),
+                        WELL_ORIGIN,
+                        layer::LOCK_FADE,
+                    ),
+                ));
+                board.spawn((
+                    NextTile,
+                    placed(atlas.sprite(0), NEXT_ORIGIN, layer::NEXT_PIECE),
+                ));
             }
-        }
+        });
+
+    let medium: Handle<Font> = assets.load("embedded://client/font/HankenGrotesk-Medium.ttf");
+    let bold: Handle<Font> = assets.load("embedded://client/font/HankenGrotesk-Bold.ttf");
+    let text_style = |font: &Handle<Font>, size: f32, color: Color| {
+        (
+            TextFont {
+                font: font.into(),
+                ..default()
+            },
+            TextColor(color),
+            HudTextSize(size),
+        )
+    };
+    let label = || text_style(&medium, 24., TEXT_DIM);
+    let value = || text_style(&bold, 32., Color::WHITE);
+
+    commands
+        .spawn((Hud, Text2d::new("Gravity\n"), label(), Anchor::TOP_LEFT))
+        .with_children(|hud| {
+            hud.spawn((HudValue::Gravity, TextSpan::default(), value()));
+            hud.spawn((HudValue::GravityUnit, TextSpan::default(), label()));
+            hud.spawn((TextSpan::new("\nLevel\n"), label()));
+            hud.spawn((HudValue::Level, TextSpan::default(), value()));
+            hud.spawn((HudValue::NextLevel, TextSpan::default(), label()));
+        });
+
+    commands.insert_resource(atlas);
+    commands.insert_resource(Backgrounds(backgrounds));
+}
+
+fn fit_to_window(
+    window: Single<&Window, (With<PrimaryWindow>, Changed<Window>)>,
+    mut tile_size: ResMut<TileSize>,
+    mut board: Single<&mut Transform, With<Board>>,
+    mut hud: Single<&mut Transform, (With<Hud>, Without<Board>)>,
+    mut background: Single<&mut Sprite, With<Background>>,
+) {
+    let scale_factor = window.scale_factor();
+    let physical = window.physical_size().as_vec2();
+    let tile = (physical.y / VIEW_HEIGHT_TILES).floor().max(1.) / scale_factor;
+
+    let half = physical / 2.;
+    let snap = (half.floor() - half) * Vec2::new(1., -1.) / scale_factor;
+
+    board.translation = snap.extend(0.);
+    board.scale = Vec3::new(tile, tile, 1.);
+    hud.translation = snap.extend(0.) + tile_position(HUD_ORIGIN * tile, layer::HUD);
+    background.custom_size = Some(window.size());
+    tile_size.set_if_neq(TileSize(tile));
+}
+
+fn draw_background(
+    level: Single<&Level, Changed<Level>>,
+    backgrounds: Res<Backgrounds>,
+    mut background: Single<&mut Sprite, With<Background>>,
+) {
+    let index = (level.0 / 100).min(BACKGROUND_COUNT - 1) as usize;
+    background.image = backgrounds.0[index].clone();
+}
+
+fn draw_well(
+    mut commands: Commands,
+    well: Single<&Well>,
+    tiles: Single<Entity, With<WellTiles>>,
+    atlas: Res<TileAtlas>,
+    mut drawn: Local<Option<[[Option<Tile>; WELL_COLS]; WELL_ROWS]>>,
+) {
+    if *drawn == Some(well.blocks) {
+        return;
     }
-    pub fn render_well(&self, well: &Well, piece: Option<&Piece>, pass: &mut Pass) {
-        pass.set_camera(&tile_camera(WELL_ORIGIN));
-        pass.set_texture(Some(&self.tilemap));
+    *drawn = Some(well.blocks);
 
-        for (i, row) in well.blocks.iter().enumerate() {
-            for (j, col) in row.iter().enumerate() {
-                if let Some(block) = col {
-                    let bx = j as f32;
-                    let by = i as f32;
-
-                    let fetch = |dx: i32, dy: i32| {
-                        at(&well.blocks, j as i32 + dx, i as i32 + dy)
-                            .and_then(|b| b.as_ref())
-                            .filter(|b| b.color == block.color)
-                            .map(|b| b.directions)
-                    };
-
-                    let up = fetch(0, -1);
-                    let down = fetch(0, 1);
-                    let left = fetch(-1, 0);
-                    let right = fetch(1, 0);
-
-                    let (uv_pos, uv_size) = TILES_ATLAS.uv(
-                        block.directions.match_with(up, down, left, right).bits() as u32,
-                        texture_index(block.color) as u32,
-                    );
-
-                    pass.draw(&rectangle(
-                        Vec3::new(bx, by, 0.),
-                        1.,
-                        1.,
-                        uv_pos,
-                        uv_size,
-                        wgpu::Color::WHITE,
-                    ));
-                }
-            }
-        }
-
-        if let Some(piece) = piece {
-            self.queue_piece(piece, true, pass);
-        }
-
-        pass.set_texture(None);
-
-        for (i, row) in well.blocks.iter().enumerate() {
-            for (j, col) in row.iter().enumerate() {
-                if col.is_some() {
-                    let bx = j as f32;
-                    let by = i as f32;
-
-                    pass.draw(&solid_rectangle(Vec2::new(bx, by), Vec2::ONE, TILE_SHADOW));
-                }
-            }
-        }
-
-        let pixel_color = wgpu::Color {
-            r: 0.9,
-            g: 0.9,
-            b: 0.9,
-            a: 0.4,
-        };
-
-        for (i, row) in well.blocks.iter().enumerate() {
-            for (j, col) in row.iter().enumerate() {
-                if col.is_some() {
+    commands
+        .entity(*tiles)
+        .despawn_children()
+        .with_children(|parent| {
+            for (i, row) in well.blocks.iter().enumerate() {
+                for (j, tile) in row.iter().enumerate() {
+                    let Some(tile) = tile else { continue };
+                    let (x, y) = (j as i32, i as i32);
                     let cell = Vec2::new(j as f32, i as f32);
 
-                    let check = |dx, dy| {
-                        matches!(at(&well.blocks, j as i32 + dx, i as i32 + dy), Some(None))
+                    let fetch = |dx, dy| {
+                        at(&well.blocks, x + dx, y + dy)
+                            .and_then(|b| b.as_ref())
+                            .filter(|b| b.color == tile.color)
+                            .map(|b| b.directions)
                     };
+                    let directions = tile.directions.match_with(
+                        fetch(0, -1),
+                        fetch(0, 1),
+                        fetch(-1, 0),
+                        fetch(1, 0),
+                    );
 
-                    for (dx, dy) in [(0, -1), (0, 1), (-1, 0), (1, 0)] {
-                        if check(dx, dy) {
-                            let (off, size) = edge_rect(dx, dy);
-                            pass.draw(&solid_rectangle(cell + off, size, pixel_color));
-                        }
-                    }
-                    for (dx, dy) in [(-1, -1), (1, -1), (-1, 1), (1, 1)] {
-                        if !check(dx, 0) && !check(0, dy) && check(dx, dy) {
-                            let (off, size) = edge_rect(dx, dy);
-                            pass.draw(&solid_rectangle(cell + off, size, pixel_color));
-                        }
-                    }
-                }
-            }
-        }
+                    parent.spawn(placed(
+                        atlas.sprite(tile_index(tile.color, directions)),
+                        cell,
+                        layer::TILES,
+                    ));
+                    parent.spawn(placed(
+                        Sprite::from_color(TILE_SHADOW, Vec2::ONE),
+                        cell,
+                        layer::SHADOW,
+                    ));
 
-        if let Some(piece) = piece {
-            for (i, row) in piece.rotations.piece_map()[piece.rotation]
-                .iter()
-                .enumerate()
-            {
-                for (j, col) in row.iter().enumerate() {
-                    if *col {
-                        let bx = piece.x as f32 + j as f32;
-                        let by = piece.y as f32 + i as f32;
+                    let empty = |dx, dy| matches!(at(&well.blocks, x + dx, y + dy), Some(None));
+                    let edges = [(0, -1), (0, 1), (-1, 0), (1, 0)]
+                        .into_iter()
+                        .filter(|&(dx, dy)| empty(dx, dy));
+                    let corners = [(-1, -1), (1, -1), (-1, 1), (1, 1)]
+                        .into_iter()
+                        .filter(|&(dx, dy)| !empty(dx, 0) && !empty(0, dy) && empty(dx, dy));
 
-                        pass.draw(&rectangle(
-                            Vec3::new(bx, by, 0.),
-                            1.,
-                            1.,
-                            Vec2::ZERO,
-                            Vec2::ONE,
-                            wgpu::Color {
-                                r: 0.,
-                                g: 0.,
-                                b: 0.,
-                                a: lerp(0.8, 0., piece.ticks_to_lock as f32 / 30.) as f64,
-                            },
+                    for (dx, dy) in edges.chain(corners) {
+                        let (offset, size) = edge_rect(dx, dy);
+                        parent.spawn(placed(
+                            Sprite::from_color(TILE_OUTLINE, size),
+                            cell + offset,
+                            layer::OUTLINE,
                         ));
                     }
                 }
             }
+        });
+}
+
+fn set_tile(sprite: &mut Sprite, index: usize) {
+    if let Some(atlas) = &mut sprite.texture_atlas {
+        atlas.index = index;
+    }
+}
+
+fn draw_active_piece(
+    state: Single<&GameState>,
+    mut tiles: Query<(&mut Sprite, &mut Transform, &mut Visibility), With<ActiveTile>>,
+    mut fades: Query<
+        (&mut Sprite, &mut Transform, &mut Visibility),
+        (With<LockFade>, Without<ActiveTile>),
+    >,
+) {
+    let GameState::ActivePiece { piece } = *state else {
+        for (_, _, mut visibility) in tiles.iter_mut().chain(fades.iter_mut()) {
+            *visibility = Visibility::Hidden;
         }
+        return;
+    };
+
+    let origin = WELL_ORIGIN + Vec2::new(piece.x as f32, piece.y as f32);
+    let fade = Color::linear_rgba(0., 0., 0., 0.8 * (1. - piece.ticks_to_lock as f32 / 30.));
+
+    for ((cell, index), (mut sprite, mut transform, mut visibility)) in
+        piece_cells(piece).zip(&mut tiles)
+    {
+        set_tile(&mut sprite, index);
+        transform.translation = tile_position(origin + cell, layer::ACTIVE_PIECE);
+        *visibility = Visibility::Inherited;
     }
-    pub fn render_next(&self, next: &Piece, pass: &mut Pass) {
-        pass.set_camera(&tile_camera(NEXT_ORIGIN));
-        pass.set_texture(Some(&self.tilemap));
-
-        self.queue_piece(next, false, pass);
+    for ((cell, _), (mut sprite, mut transform, mut visibility)) in
+        piece_cells(piece).zip(&mut fades)
+    {
+        sprite.color = fade;
+        transform.translation = tile_position(origin + cell, layer::LOCK_FADE);
+        *visibility = Visibility::Inherited;
     }
-    pub fn render_background(&self, level: Level, pass: &mut Pass) {
-        let bg = &self.backgrounds[(level.0 / 100).min(self.backgrounds.len() as u32 - 1) as usize];
+}
 
-        pass.set_texture(Some(bg));
-
-        pass.draw(&rectangle(
-            Vec3::ZERO,
-            1.,
-            1.,
-            Vec2::ZERO,
-            Vec2::ONE,
-            wgpu::Color::WHITE,
-        ));
+fn draw_next_piece(
+    next: Single<&Piece, Changed<Piece>>,
+    mut tiles: Query<(&mut Sprite, &mut Transform), With<NextTile>>,
+) {
+    for ((cell, index), (mut sprite, mut transform)) in piece_cells(&next).zip(&mut tiles) {
+        set_tile(&mut sprite, index);
+        transform.translation = tile_position(NEXT_ORIGIN + cell, layer::NEXT_PIECE);
     }
-    pub fn render(
-        &mut self,
-        level: Level,
-        well: &Well,
-        piece: Option<&Piece>,
-        next: &Piece,
-        frame: &mut Frame,
-        text: &mut TextRenderer,
-    ) -> Result<(), ContextError> {
-        let mut pass = frame.pass(RenderTarget::Screen, Some(wgpu::Color::BLACK));
+}
 
-        pass.set_camera(&Camera2D::from_rect(Vec2::ZERO, Vec2::new(1., 1.)));
-        self.render_background(level, &mut pass);
+fn draw_hud(
+    level: Single<&Level, Changed<Level>>,
+    mut values: Query<(&HudValue, &mut TextSpan, &mut HudTextSize)>,
+) {
+    let gravity = level_to_gravity(level.0);
+    let is_20g = gravity >= 256;
 
-        pass.set_camera(&tile_camera(Vec2::ZERO));
-        pass.set_texture(None);
+    for (value, mut span, mut size) in &mut values {
+        span.0 = match value {
+            HudValue::Gravity if is_20g => format!("{}", gravity / 256),
+            HudValue::Gravity => format!("{}", gravity / 2),
+            HudValue::GravityUnit if is_20g => {
+                size.0 = 32.;
+                "G".into()
+            }
+            HudValue::GravityUnit => {
+                size.0 = 24.;
+                " /128".into()
+            }
+            HudValue::Level => format!("{}", level.0),
+            HudValue::NextLevel => format!(" /{}", (level.0 / 100 + 1) * 100),
+        };
+    }
+}
 
-        Graphics::queue_well_bg(&mut pass);
-
-        self.render_well(well, piece, &mut pass);
-
-        pass.set_camera(&tile_camera(Vec2::ZERO));
-        pass.set_texture(Some(&self.frame));
-        pass.draw(&rectangle(
-            (FRAME_SIZE / -2.).extend(0.),
-            FRAME_SIZE.x,
-            FRAME_SIZE.y,
-            Vec2::ZERO,
-            Vec2::ONE,
-            wgpu::Color::WHITE,
-        ));
-
-        self.render_next(next, &mut pass);
-
-        pass.set_camera(&tile_camera(Vec2::ZERO));
-        let point = pass
-            .world_to_view((FRAME_SIZE * Vec2::new(0.5, -0.5) + Vec2::X).extend(0.))
-            .round();
-        Graphics::score_text(
-            &mut self.score_buffer,
-            text,
-            level_to_gravity(level.0),
-            level,
-        );
-        let scale = tile_camera(Vec2::ZERO).tile_px(&pass.ctx.config) / TEXT_TILE_PX;
-        text.draw_text(&mut pass, &mut self.score_buffer, point, scale)?;
-
-        Ok(())
+fn size_hud_text(tile_size: Res<TileSize>, mut texts: Query<(Ref<HudTextSize>, &mut TextFont)>) {
+    for (size, mut font) in &mut texts {
+        if tile_size.is_changed() || size.is_changed() {
+            font.font_size = FontSize::Px(size.0 * tile_size.0 / TEXT_TILE_PX);
+        }
     }
 }
