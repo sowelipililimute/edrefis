@@ -3,10 +3,11 @@
 // SPDX-License-Identifier: MPL-2.0
 
 use bevy::prelude::*;
+use lightyear::prelude::input::native::ActionState;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    input::{FrameInputs, Input, InputState, PendingInput},
+    input::{FrameInputs, Input, InputState},
     piece::Piece,
     randomizer::Randomizer,
     well::Well,
@@ -96,10 +97,10 @@ pub fn level_to_gravity(level: u32) -> i32 {
     }
 }
 
-pub fn spawn_field(mut commands: Commands) {
-    let mut randomizer = Randomizer::new();
+pub fn field_bundle(seed: u32) -> impl Bundle {
+    let mut randomizer = Randomizer::new(seed);
 
-    commands.spawn((
+    (
         Well::new(),
         randomizer.next_piece(),
         Level(0u32),
@@ -108,18 +109,8 @@ pub fn spawn_field(mut commands: Commands) {
         },
         randomizer,
         InputState::default(),
-        PendingInput(FrameInputs::default()),
-    ));
-}
-
-pub fn set_input(
-    mut q_pending_inputs: Query<&mut PendingInput>,
-    field: Entity,
-    frame: FrameInputs,
-) {
-    if let Ok(mut p) = q_pending_inputs.get_mut(field) {
-        p.0 = frame;
-    }
+        ActionState::<FrameInputs>::default(),
+    )
 }
 
 pub fn field_system(
@@ -131,7 +122,7 @@ pub fn field_system(
         &mut GameState,
         &mut Randomizer,
         &mut InputState,
-        &PendingInput,
+        &ActionState<FrameInputs>,
     )>,
     mut tick: Local<u32>,
 ) {
@@ -145,10 +136,10 @@ pub fn field_system(
         mut state,
         mut randomizer,
         mut inputs,
-        pending_input,
+        held,
     ) in q_field
     {
-        inputs.tick(*tick, pending_input.0);
+        inputs.tick(*tick, held.0);
 
         if inputs.just_pressed(Input::DebugLevel) {
             level.0 += 50;
@@ -161,7 +152,9 @@ pub fn field_system(
                 piece.do_horizontal(&well, &*inputs);
                 piece.do_gravity(&well, &*inputs, level_to_gravity(level.0), true);
 
-                if piece.do_lock(&mut *well, &*inputs) {
+                if piece.should_lock(&well, &*inputs) {
+                    piece.lock_to(&mut well);
+                    // sounds.lock();
                     let cleared_rows = well.do_clear();
                     if cleared_rows.len() > 0 {
                         // sounds.line_clear();
@@ -226,7 +219,7 @@ pub fn field_system(
                 *ticks_remaining -= 1;
 
                 if *ticks_remaining == 0 {
-                    let mut new_randomizer = Randomizer::new();
+                    let mut new_randomizer = randomizer.restarted();
                     *well = Well::new();
                     *next = new_randomizer.next_piece();
                     *state = GameState::ActivePiece {

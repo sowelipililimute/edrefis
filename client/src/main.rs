@@ -1,10 +1,11 @@
 pub mod graphics;
 pub mod input;
+pub mod net;
 
 use bevy::prelude::*;
 use graphics::GameViewPlugin;
 use input::GameInputPlugin;
-use logic::field::{field_system, spawn_field};
+use net::NetPlugin;
 
 fn main() {
     let app_window = Some(Window {
@@ -17,10 +18,7 @@ fn main() {
         primary_window: app_window,
         ..default()
     }))
-    .add_plugins((GameViewPlugin, GameInputPlugin))
-    .insert_resource(Time::<Fixed>::from_hz(60.0))
-    .add_systems(Startup, spawn_field)
-    .add_systems(FixedUpdate, field_system);
+    .add_plugins((NetPlugin, GameViewPlugin, GameInputPlugin));
 
     app.run();
 }

@@ -3,7 +3,12 @@ name = "client"
 version = "0.1.0"
 edition = "2024"
 
+[features]
+default = ["dynamic_linking"]
+dynamic_linking = ["bevy/dynamic_linking"]
+
 [dependencies]
 logic = { path = "../logic" }
-bevy = { workspace = true }
+bevy = { workspace = true, features = ["2d"] }
 bevy_enhanced_input = { workspace = true }
+lightyear = { workspace = true, features = ["client"] }

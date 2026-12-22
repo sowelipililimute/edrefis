@@ -188,18 +188,11 @@ impl Piece {
             }
         }
     }
-    pub fn do_lock(&self, well: &mut Well, inputs: &InputState) -> bool {
-        if self.collides_with(well, 0, 1, self.rotation)
+    pub fn should_lock(&self, well: &Well, inputs: &InputState) -> bool {
+        self.collides_with(well, 0, 1, self.rotation)
             && (self.ticks_to_lock == 0 || inputs.pressed(Input::Down))
-        {
-            self.lock_to(well);
-            // sounds.lock();
-            true
-        } else {
-            false
-        }
     }
-    fn lock_to(&self, well: &mut Well) {
+    pub fn lock_to(&self, well: &mut Well) {
         let current = self.rotations.piece_map()[self.rotation];
         for (ri, row) in current.iter().enumerate() {
             for (ci, col) in row.iter().enumerate() {

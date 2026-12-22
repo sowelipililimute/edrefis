@@ -1,6 +1,11 @@
 use bevy::prelude::*;
 use bevy_enhanced_input::prelude::*;
-use logic::input::{FrameInputs, Input, PendingInput};
+use lightyear::prelude::{
+    Controlled,
+    client::input::InputSystems,
+    input::native::{ActionState, InputMarker},
+};
+use logic::input::{FrameInputs, Input};
 
 pub struct GameInputPlugin;
 
@@ -11,7 +16,9 @@ impl Plugin for GameInputPlugin {
             .add_observer(bind_controls)
             .add_systems(
                 FixedPreUpdate,
-                sample_inputs.after(EnhancedInputSystems::Apply),
+                sample_inputs
+                    .in_set(InputSystems::WriteClientInputs)
+                    .after(EnhancedInputSystems::Apply),
             );
     }
 }
@@ -46,10 +53,14 @@ fn default_bindings(input: Input) -> Vec<Binding> {
         .collect()
 }
 
-fn bind_controls(field: On<Add<PendingInput>>, mut commands: Commands) {
+fn bind_controls(field: On<Add<Controlled>>, mut commands: Commands) {
     commands
         .entity(field.entity)
-        .insert(LocalPlayer)
+        .insert((
+            LocalPlayer,
+            InputMarker::<FrameInputs>::default(),
+            ActionState::<FrameInputs>::default(),
+        ))
         .with_related_entities::<ActionOf<LocalPlayer>>(|actions| {
             for input in Input::ALL {
                 actions
@@ -64,11 +75,11 @@ fn bind_controls(field: On<Add<PendingInput>>, mut commands: Commands) {
 }
 
 fn sample_inputs(
-    mut fields: Query<(&mut PendingInput, &Actions<LocalPlayer>)>,
+    mut fields: Query<(&mut ActionState<FrameInputs>, &Actions<LocalPlayer>)>,
     held: Query<(&BoundInput, &Action<Held>)>,
 ) {
-    for (mut pending, actions) in &mut fields {
-        pending.0 = held
+    for (mut state, actions) in &mut fields {
+        state.0 = held
             .iter_many(actions)
             .flatten()
             .filter(|(_, held)| ***held)

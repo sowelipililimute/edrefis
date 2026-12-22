@@ -2,7 +2,10 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-use bevy::prelude::*;
+use bevy::{
+    ecs::entity::{EntityMapper, MapEntities},
+    prelude::*,
+};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Copy, Clone, Eq, PartialEq, Hash)]
@@ -36,13 +39,13 @@ impl Input {
     ];
 }
 
-#[derive(Debug, Default, Copy, Clone, Eq, PartialEq, Serialize, Deserialize, Component)]
+#[derive(Debug, Default, Copy, Clone, Eq, PartialEq, Serialize, Deserialize, Reflect)]
 #[repr(transparent)]
 pub struct FrameInputs(u16);
 
-#[derive(Debug, Default, Clone, Copy, Serialize, Deserialize, Component)]
-#[repr(transparent)]
-pub struct PendingInput(pub FrameInputs);
+impl MapEntities for FrameInputs {
+    fn map_entities<E: EntityMapper>(&mut self, _mapper: &mut E) {}
+}
 
 impl FrameInputs {
     pub fn is_set(self, i: Input) -> bool {

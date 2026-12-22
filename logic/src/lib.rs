@@ -7,5 +7,6 @@ pub mod hooks;
 pub mod input;
 pub mod instant;
 pub mod piece;
+pub mod protocol;
 pub mod randomizer;
 pub mod well;

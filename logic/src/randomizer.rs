@@ -13,11 +13,15 @@ pub enum Randomizer {
 }
 
 impl Randomizer {
-    pub fn new() -> Randomizer {
+    pub fn new(seed: u32) -> Randomizer {
         Randomizer::TTATGM2P {
-            seed: 10,
+            seed,
             history: [1, 1, 2, 2],
         }
+    }
+    pub fn restarted(&self) -> Randomizer {
+        let Randomizer::TTATGM2P { seed, .. } = self;
+        Randomizer::new(*seed)
     }
     pub fn next_piece(&mut self) -> Piece {
         match self {
@@ -30,7 +34,7 @@ impl Randomizer {
                     const C: u32 = 0x3039;
                     const MSK: u32 = 0x7FFF;
 
-                    *seed = seed.overflowing_mul(M).0 + C;
+                    *seed = seed.wrapping_mul(M).wrapping_add(C);
                     return (*seed >> 10) & MSK;
                 };
                 let mut r: u8 = 0;
