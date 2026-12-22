@@ -10,5 +10,4 @@ edition = "2021"
 [dependencies]
 bevy = { workspace = true }
 lightyear = { workspace = true }
-bevy_enhanced_input = { workspace = true }
 serde = { workspace = true }

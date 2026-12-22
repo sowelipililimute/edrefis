@@ -133,11 +133,22 @@ pub fn field_system(
         &mut InputState,
         &PendingInput,
     )>,
+    mut tick: Local<u32>,
 ) {
-    for (uid, mut well, mut next, mut level, mut state, mut randomizer, inputs, pending_input) in
-        q_field
+    *tick += 1;
+
+    for (
+        _uid,
+        mut well,
+        mut next,
+        mut level,
+        mut state,
+        mut randomizer,
+        mut inputs,
+        pending_input,
+    ) in q_field
     {
-        // inputs.tick(tick, pending_input.0);
+        inputs.tick(*tick, pending_input.0);
 
         if inputs.just_pressed(Input::DebugLevel) {
             level.0 += 50;

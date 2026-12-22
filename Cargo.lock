@@ -2633,6 +2633,7 @@ name = "client"
 version = "0.1.0"
 dependencies = [
  "bevy",
+ "bevy_enhanced_input",
  "logic",
 ]
 
@@ -5287,7 +5288,6 @@ name = "logic"
 version = "0.1.0"
 dependencies = [
  "bevy",
- "bevy_enhanced_input",
  "lightyear",
  "serde",
 ]
