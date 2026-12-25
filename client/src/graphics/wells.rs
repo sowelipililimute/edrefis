@@ -20,7 +20,7 @@ pub fn plugin(app: &mut App) {
                 draw_well_tiles,
                 draw_next_piece,
                 draw_active_piece,
-                draw_hud,
+                (draw_hud, size_hud_text).chain().after(spawn_fields),
             ),
         );
 }
@@ -63,11 +63,15 @@ fn tile_index(color: Block, directions: BlockDirections) -> usize {
     row * ATLAS_COLS + directions.bits() as usize
 }
 
+fn tile_position(position: Vec2, z: f32) -> Vec3 {
+    Vec3::new(position.x, -position.y, z)
+}
+
 fn placed(sprite: Sprite, position: Vec2, z: f32) -> impl Bundle {
     (
         sprite,
         Anchor::TOP_LEFT,
-        Transform::from_translation(position.extend(z)),
+        Transform::from_translation(tile_position(position, z)),
     )
 }
 
@@ -75,7 +79,7 @@ fn spawn_layer(commands: &mut Commands, parent: Entity, origin: Vec2, layer: f32
     commands
         .spawn((
             ChildOf(parent),
-            Transform::from_translation(origin.extend(layer)),
+            Transform::from_translation(tile_position(origin, layer)),
             Visibility::default(),
         ))
         .id()
@@ -87,11 +91,12 @@ fn spawn_fields(
     assets: Res<BoardAssets>,
 ) {
     for field in &added_fields {
+        let well_root = spawn_layer(&mut commands, field, WELL_ORIGIN, 0.);
         commands.spawn((
-            ChildOf(field),
+            ChildOf(well_root),
             placed(
                 Sprite::from_color(WELL_BACKGROUND, Vec2::new(WELL_COLS as f32, VISIBLE_ROWS)),
-                WELL_ORIGIN + Vec2::Y,
+                Vec2::Y,
                 layer::WELL_BACKGROUND,
             ),
         ));
@@ -106,8 +111,8 @@ fn spawn_fields(
                 layer::FRAME,
             ),
         ));
-        let well = spawn_layer(&mut commands, field, WELL_ORIGIN, 0.);
-        let active_piece = spawn_layer(&mut commands, field, WELL_ORIGIN, 0.);
+        let tiles = spawn_layer(&mut commands, well_root, Vec2::ZERO, 0.);
+        let active_piece = spawn_layer(&mut commands, well_root, Vec2::ZERO, 0.);
         let next_piece = spawn_layer(&mut commands, field, NEXT_ORIGIN, layer::NEXT_PIECE);
 
         let text_style = |font: &Handle<Font>, size: f32, color: Color| {
@@ -126,6 +131,7 @@ fn spawn_fields(
         let hud = commands
             .spawn((
                 ChildOf(field),
+                Transform::from_translation(tile_position(HUD_ORIGIN, layer::HUD)),
                 Text2d::new("Gravity\n"),
                 label(),
                 Anchor::TOP_LEFT,
@@ -147,7 +153,7 @@ fn spawn_fields(
         field_commands.insert((
             Transform::default(),
             Visibility::default(),
-            WellTiles(well),
+            WellTiles(tiles),
             WellActivePiece(active_piece),
             WellNextPiece(next_piece),
             WellHud {
@@ -224,7 +230,8 @@ fn draw_active_piece(
 
         let fade = Color::linear_rgba(0., 0., 0., 0.8 * (1. - piece.ticks_to_lock as f32 / 30.));
 
-        active_piece_xform.translation = Vec3::new(piece.x as f32, piece.y as f32, 0.);
+        active_piece_xform.translation =
+            tile_position(Vec2::new(piece.x as f32, piece.y as f32), 0.);
         active_piece_commands.with_children(|parent| {
             for (offset, index) in piece_cells(&piece) {
                 parent.spawn(placed(assets.sprite(index), offset, layer::ACTIVE_PIECE));
@@ -267,6 +274,14 @@ fn draw_hud(
         }
     }
     Ok(())
+}
+
+fn size_hud_text(tile_size: Res<TileSize>, mut fonts: Query<(Ref<HudTextSize>, &mut TextFont)>) {
+    for (size, mut font) in &mut fonts {
+        if tile_size.is_changed() || size.is_changed() {
+            font.font_size = FontSize::Px(size.0 * tile_size.0 / TEXT_TILE_PX);
+        }
+    }
 }
 
 fn draw_well_tiles(
@@ -337,14 +352,10 @@ fn grid_position(index: usize, grid: UVec2) -> Vec2 {
 fn fit_to_window(
     window: Single<Ref<Window>, With<PrimaryWindow>>,
     mut q_boards: Query<Mut<Transform>, With<Well>>,
-    mut q_huds: Query<(Mut<HudTextSize>, &mut Transform, &mut TextFont), Without<Well>>,
+    mut hud_roots: Query<&mut Transform, (With<Text2d>, With<HudTextSize>, Without<Well>)>,
     tile_size: Res<TileSize>,
 ) {
-    if !(window.is_changed()
-        || tile_size.is_changed()
-        || q_boards.iter().any(|it| it.is_added())
-        || q_huds.iter().any(|it| it.0.is_added()))
-    {
+    if !(window.is_changed() || tile_size.is_changed() || q_boards.iter().any(|it| it.is_added())) {
         return;
     }
 
@@ -356,14 +367,14 @@ fn fit_to_window(
 
     for (idx, mut xform) in q_boards.iter_mut().enumerate() {
         let position = grid_position(idx, grid) * tile_size.0;
-        xform.translation = (snap + position).extend(0.);
+        xform.translation = snap.extend(0.) + tile_position(position, 0.);
         xform.scale = Vec3::new(tile_size.0, tile_size.0, 1.);
     }
 
-    for (size, mut xform, mut font) in &mut q_huds {
-        xform.translation = (HUD_ORIGIN * tile_size.0).extend(layer::HUD);
-        if tile_size.is_changed() || size.is_changed() {
-            font.font_size = FontSize::Px(size.0 * tile_size.0 / TEXT_TILE_PX);
+    if tile_size.0 > 0. {
+        let inverse = tile_size.0.recip();
+        for mut hud in &mut hud_roots {
+            hud.scale = Vec3::new(inverse, inverse, 1.);
         }
     }
 }
