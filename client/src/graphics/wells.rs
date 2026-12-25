@@ -7,9 +7,9 @@ use logic::{
 
 use crate::graphics::scaling::TileSize;
 use crate::graphics::{
-    ATLAS_COLS, FRAME_SIZE, GRID_COLS, GRID_PITCH, HUD_ORIGIN, NEXT_ORIGIN, P, TEXT_DIM,
-    TEXT_TILE_PX, TILE_OUTLINE, TILE_SHADOW, VISIBLE_ROWS, WELL_BACKGROUND, WELL_ORIGIN,
-    assets::BoardAssets, grid_size, layer,
+    ATLAS_COLS, FRAME_SIZE, GRID_COLS, GRID_PITCH, HUD_ORIGIN, HUD_PANEL, NEXT_ORIGIN, NEXT_PANEL,
+    P, TEXT_DIM, TEXT_TILE_PX, TILE_OUTLINE, TILE_SHADOW, VISIBLE_ROWS, WELL_BACKGROUND,
+    WELL_ORIGIN, assets::BoardAssets, grid_size, layer,
 };
 
 pub fn plugin(app: &mut App) {
@@ -111,6 +111,30 @@ fn spawn_fields(
                 layer::FRAME,
             ),
         ));
+        commands.spawn((
+            ChildOf(field),
+            placed(
+                Sprite {
+                    color: WELL_BACKGROUND,
+                    custom_size: Some(HUD_PANEL),
+                    ..Sprite::from_image(assets.hud_gradient.clone())
+                },
+                Vec2::new(FRAME_SIZE.x / 2., FRAME_SIZE.y / -2.),
+                layer::WELL_BACKGROUND,
+            ),
+        ));
+        commands.spawn((
+            ChildOf(field),
+            placed(
+                Sprite {
+                    color: WELL_BACKGROUND,
+                    custom_size: Some(NEXT_PANEL),
+                    ..Sprite::from_image(assets.next_gradient.clone())
+                },
+                Vec2::new(NEXT_PANEL.x / -2., NEXT_ORIGIN.y + 0.5),
+                layer::WELL_BACKGROUND,
+            ),
+        ));
         let tiles = spawn_layer(&mut commands, well_root, Vec2::ZERO, 0.);
         let active_piece = spawn_layer(&mut commands, well_root, Vec2::ZERO, 0.);
         let next_piece = spawn_layer(&mut commands, field, NEXT_ORIGIN, layer::NEXT_PIECE);
@@ -134,7 +158,7 @@ fn spawn_fields(
                 Transform::from_translation(tile_position(HUD_ORIGIN, layer::HUD)),
                 Text2d::new("Gravity\n"),
                 label(),
-                Anchor::TOP_LEFT,
+                Anchor::CENTER_LEFT,
             ))
             .id();
         let mut span = |text: &str, style| {

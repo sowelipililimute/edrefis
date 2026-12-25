@@ -7,7 +7,6 @@ use logic::well::{WELL_COLS, WELL_ROWS};
 
 pub mod assets;
 pub mod background;
-pub mod hud;
 pub mod scaling;
 pub mod wells;
 
@@ -24,7 +23,12 @@ const VISIBLE_ROWS: f32 = WELL_ROWS as f32 - 1.;
 const FRAME_SIZE: Vec2 = Vec2::new(WELL_COLS as f32 + 2., VISIBLE_ROWS + 2.);
 const WELL_ORIGIN: Vec2 = Vec2::new(WELL_COLS as f32 / -2., VISIBLE_ROWS / -2. - 1.);
 const NEXT_ORIGIN: Vec2 = Vec2::new(-2., FRAME_SIZE.y / -2. - 5.);
-const HUD_ORIGIN: Vec2 = Vec2::new(FRAME_SIZE.x / 2. + 1., FRAME_SIZE.y / -2.);
+const HUD_ORIGIN: Vec2 = Vec2::new(
+    FRAME_SIZE.x / 2. + 1.,
+    FRAME_SIZE.y / -2. + HUD_PANEL.y / 2.,
+);
+const HUD_PANEL: Vec2 = Vec2::new(9., 7.5);
+const NEXT_PANEL: Vec2 = Vec2::new(FRAME_SIZE.x, 3.);
 const ATLAS_COLS: usize = 16;
 const ATLAS_ROWS: usize = 8;
 const TILE_TEXELS: u32 = 8;
