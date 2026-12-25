@@ -17,6 +17,7 @@ pub fn plugin(app: &mut App) {
             Update,
             check_fallback.run_if(in_state(NetworkState::Multiplayer)),
         )
+        .add_observer(on_connected)
         .add_observer(on_disconnect);
 }
 
@@ -45,6 +46,7 @@ fn on_multiplayer(mut commands: Commands) {
     }
     connect(
         &mut commands,
+        "Connecting (WT)...",
         (
             WebTransportClientIo {
                 target: Some(format!("https://{HOST}/")),
@@ -56,13 +58,32 @@ fn on_multiplayer(mut commands: Commands) {
 }
 
 fn connect_socket(commands: &mut Commands, url: String) {
-    connect(commands, WebSocketClientIo::from_url(default(), url));
+    #[cfg(not(target_family = "wasm"))]
+    let _ = lightyear::websocket::prelude::rustls::crypto::aws_lc_rs::default_provider()
+        .install_default();
+    connect(
+        commands,
+        "Connecting (WS)...",
+        WebSocketClientIo::from_url(default(), url),
+    );
 }
 
-fn connect(commands: &mut Commands, transport: impl Bundle) {
+fn connect(commands: &mut Commands, status: &str, transport: impl Bundle) {
     let client = commands
         .spawn((
             DespawnOnExit(NetworkState::Multiplayer),
+            Text::new(status),
+            TextShadow {
+                offset: Vec2::splat(1.),
+                color: Color::BLACK,
+            },
+            Node {
+                position_type: PositionType::Absolute,
+                top: px(12),
+                left: px(12),
+                max_width: percent(90),
+                ..default()
+            },
             RawClient,
             #[cfg(target_family = "wasm")]
             LocalAddr(([0, 0, 0, 0], 0).into()),
@@ -94,11 +115,26 @@ fn check_fallback(
     }
 }
 
+fn on_connected(client: On<Add<Connected>>, mut labels: Query<&mut Visibility, With<RawClient>>) {
+    if let Ok(mut visibility) = labels.get_mut(client.entity) {
+        *visibility = Visibility::Hidden;
+    }
+}
+
 fn on_disconnect(
     client: On<Insert<Unlinked>>,
-    reasons: Query<&Unlinked, (With<RawClient>, Without<PendingWebTransport>)>,
+    mut clients: Query<
+        (&Unlinked, &mut Text, &mut Visibility),
+        (With<RawClient>, Without<PendingWebTransport>),
+    >,
 ) {
-    if let Ok(unlinked) = reasons.get(client.entity) {
+    if let Ok((unlinked, mut label, mut visibility)) = clients.get_mut(client.entity) {
         error!("server connection failed: {:?}", unlinked.reason);
+        label.0 = if *visibility == Visibility::Hidden {
+            format!("Lost connection: {:?}", unlinked.reason)
+        } else {
+            format!("Could not connect: {:?}", unlinked.reason)
+        };
+        *visibility = Visibility::Inherited;
     }
 }
