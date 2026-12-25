@@ -50,10 +50,6 @@ fn at<T, R: AsRef<[T]>>(rows: &[R], x: i32, y: i32) -> Option<&T> {
     row.as_ref().get(usize::try_from(x).ok()?)
 }
 
-fn tile_position(position: Vec2, z: f32) -> Vec3 {
-    Vec3::new(position.x, -position.y, z)
-}
-
 fn tile_index(color: Block, directions: BlockDirections) -> usize {
     let row = match color {
         Block::Red => 0,
@@ -71,8 +67,18 @@ fn placed(sprite: Sprite, position: Vec2, z: f32) -> impl Bundle {
     (
         sprite,
         Anchor::TOP_LEFT,
-        Transform::from_translation(tile_position(position, z)),
+        Transform::from_translation(position.extend(z)),
     )
+}
+
+fn spawn_layer(commands: &mut Commands, parent: Entity, origin: Vec2, layer: f32) -> Entity {
+    commands
+        .spawn((
+            ChildOf(parent),
+            Transform::from_translation(origin.extend(layer)),
+            Visibility::default(),
+        ))
+        .id()
 }
 
 fn spawn_fields(
@@ -100,27 +106,9 @@ fn spawn_fields(
                 layer::FRAME,
             ),
         ));
-        let well = commands
-            .spawn((
-                ChildOf(field),
-                Transform::from_translation(tile_position(WELL_ORIGIN, 0.)),
-                Visibility::default(),
-            ))
-            .id();
-        let active_piece = commands
-            .spawn((
-                ChildOf(field),
-                Transform::from_translation(tile_position(WELL_ORIGIN, 0.)),
-                Visibility::default(),
-            ))
-            .id();
-        let next_piece = commands
-            .spawn((
-                ChildOf(field),
-                Transform::from_translation(tile_position(NEXT_ORIGIN, layer::NEXT_PIECE)),
-                Visibility::default(),
-            ))
-            .id();
+        let well = spawn_layer(&mut commands, field, WELL_ORIGIN, 0.);
+        let active_piece = spawn_layer(&mut commands, field, WELL_ORIGIN, 0.);
+        let next_piece = spawn_layer(&mut commands, field, NEXT_ORIGIN, layer::NEXT_PIECE);
 
         let text_style = |font: &Handle<Font>, size: f32, color: Color| {
             (
@@ -236,8 +224,7 @@ fn draw_active_piece(
 
         let fade = Color::linear_rgba(0., 0., 0., 0.8 * (1. - piece.ticks_to_lock as f32 / 30.));
 
-        active_piece_xform.translation =
-            tile_position(WELL_ORIGIN + Vec2::new(piece.x as f32, piece.y as f32), 0.);
+        active_piece_xform.translation = Vec3::new(piece.x as f32, piece.y as f32, 0.);
         active_piece_commands.with_children(|parent| {
             for (offset, index) in piece_cells(&piece) {
                 parent.spawn(placed(assets.sprite(index), offset, layer::ACTIVE_PIECE));
@@ -369,12 +356,12 @@ fn fit_to_window(
 
     for (idx, mut xform) in q_boards.iter_mut().enumerate() {
         let position = grid_position(idx, grid) * tile_size.0;
-        xform.translation = snap.extend(0.) + tile_position(position, 0.);
+        xform.translation = (snap + position).extend(0.);
         xform.scale = Vec3::new(tile_size.0, tile_size.0, 1.);
     }
 
     for (size, mut xform, mut font) in &mut q_huds {
-        xform.translation = tile_position(HUD_ORIGIN * tile_size.0, layer::HUD);
+        xform.translation = (HUD_ORIGIN * tile_size.0).extend(layer::HUD);
         if tile_size.is_changed() || size.is_changed() {
             font.font_size = FontSize::Px(size.0 * tile_size.0 / TEXT_TILE_PX);
         }
