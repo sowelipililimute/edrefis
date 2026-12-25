@@ -1,0 +1,382 @@
+use bevy::{prelude::*, sprite::Anchor, window::PrimaryWindow};
+use logic::{
+    field::{GameState, Level, level_to_gravity},
+    piece::Piece,
+    well::{Block, BlockDirections, WELL_COLS, Well},
+};
+
+use crate::graphics::scaling::TileSize;
+use crate::graphics::{
+    ATLAS_COLS, FRAME_SIZE, GRID_COLS, GRID_PITCH, HUD_ORIGIN, NEXT_ORIGIN, P, TEXT_DIM,
+    TEXT_TILE_PX, TILE_OUTLINE, TILE_SHADOW, VISIBLE_ROWS, WELL_BACKGROUND, WELL_ORIGIN,
+    assets::BoardAssets, grid_size, layer,
+};
+
+pub fn plugin(app: &mut App) {
+    app.add_systems(Update, (spawn_fields, fit_to_window).chain())
+        .add_systems(
+            Update,
+            (
+                draw_well_tiles,
+                draw_next_piece,
+                draw_active_piece,
+                draw_hud,
+            ),
+        );
+}
+
+#[derive(Component, Clone, Debug)]
+pub struct WellTiles(Entity);
+
+#[derive(Component, Clone, Debug)]
+pub struct WellActivePiece(Entity);
+
+#[derive(Component, Clone, Debug)]
+pub struct WellNextPiece(Entity);
+
+#[derive(Component, Clone, Debug)]
+pub struct WellHud {
+    gravity: Entity,
+    gravity_unit: Entity,
+    level: Entity,
+    next_level: Entity,
+}
+
+#[derive(Component)]
+struct HudTextSize(f32);
+
+fn at<T, R: AsRef<[T]>>(rows: &[R], x: i32, y: i32) -> Option<&T> {
+    let row = rows.get(usize::try_from(y).ok()?)?;
+    row.as_ref().get(usize::try_from(x).ok()?)
+}
+
+fn tile_position(position: Vec2, z: f32) -> Vec3 {
+    Vec3::new(position.x, -position.y, z)
+}
+
+fn tile_index(color: Block, directions: BlockDirections) -> usize {
+    let row = match color {
+        Block::Red => 0,
+        Block::Orange => 1,
+        Block::Yellow => 2,
+        Block::Green => 3,
+        Block::Cyan => 4,
+        Block::Blue => 5,
+        Block::Purple => 6,
+    };
+    row * ATLAS_COLS + directions.bits() as usize
+}
+
+fn placed(sprite: Sprite, position: Vec2, z: f32) -> impl Bundle {
+    (
+        sprite,
+        Anchor::TOP_LEFT,
+        Transform::from_translation(tile_position(position, z)),
+    )
+}
+
+fn spawn_fields(
+    mut commands: Commands,
+    added_fields: Query<Entity, Added<Well>>,
+    assets: Res<BoardAssets>,
+) {
+    for field in &added_fields {
+        commands.spawn((
+            ChildOf(field),
+            placed(
+                Sprite::from_color(WELL_BACKGROUND, Vec2::new(WELL_COLS as f32, VISIBLE_ROWS)),
+                WELL_ORIGIN + Vec2::Y,
+                layer::WELL_BACKGROUND,
+            ),
+        ));
+        commands.spawn((
+            ChildOf(field),
+            placed(
+                Sprite {
+                    custom_size: Some(FRAME_SIZE),
+                    ..Sprite::from_image(assets.frame.clone())
+                },
+                FRAME_SIZE / -2.,
+                layer::FRAME,
+            ),
+        ));
+        let well = commands
+            .spawn((
+                ChildOf(field),
+                Transform::from_translation(tile_position(WELL_ORIGIN, 0.)),
+                Visibility::default(),
+            ))
+            .id();
+        let active_piece = commands
+            .spawn((
+                ChildOf(field),
+                Transform::from_translation(tile_position(WELL_ORIGIN, 0.)),
+                Visibility::default(),
+            ))
+            .id();
+        let next_piece = commands
+            .spawn((
+                ChildOf(field),
+                Transform::from_translation(tile_position(NEXT_ORIGIN, layer::NEXT_PIECE)),
+                Visibility::default(),
+            ))
+            .id();
+
+        let text_style = |font: &Handle<Font>, size: f32, color: Color| {
+            (
+                TextFont {
+                    font: font.into(),
+                    ..default()
+                },
+                TextColor(color),
+                HudTextSize(size),
+            )
+        };
+        let label = || text_style(&assets.medium, 24., TEXT_DIM);
+        let value = || text_style(&assets.bold, 32., Color::WHITE);
+
+        let hud = commands
+            .spawn((
+                ChildOf(field),
+                Text2d::new("Gravity\n"),
+                label(),
+                Anchor::TOP_LEFT,
+            ))
+            .id();
+        let mut span = |text: &str, style| {
+            commands
+                .spawn((ChildOf(hud), TextSpan::new(text), style))
+                .id()
+        };
+
+        let gravity = span("", value());
+        let gravity_unit = span("", label());
+        span("\nLevel\n", label());
+        let level = span("", value());
+        let next_level = span("", label());
+
+        let mut field_commands = commands.entity(field);
+        field_commands.insert((
+            Transform::default(),
+            Visibility::default(),
+            WellTiles(well),
+            WellActivePiece(active_piece),
+            WellNextPiece(next_piece),
+            WellHud {
+                gravity,
+                gravity_unit,
+                level,
+                next_level,
+            },
+        ));
+    }
+}
+
+fn edge_rect(dx: i32, dy: i32) -> (Vec2, Vec2) {
+    let pos = |d: i32| if d > 0 { 1. - P } else { 0. };
+    let len = |d: i32| if d != 0 { P } else { 1. };
+    (Vec2::new(pos(dx), pos(dy)), Vec2::new(len(dx), len(dy)))
+}
+
+fn piece_cells(piece: &Piece) -> impl Iterator<Item = (Vec2, usize)> {
+    let map = piece.rotations.piece_map()[piece.rotation];
+    let color = piece.color;
+
+    map.iter().enumerate().flat_map(move |(i, row)| {
+        row.iter()
+            .enumerate()
+            .filter(|(_, filled)| **filled)
+            .map(move |(j, _)| {
+                let check = |dx, dy| {
+                    at(map, j as i32 + dx, i as i32 + dy)
+                        .copied()
+                        .unwrap_or(false)
+                };
+                let directions =
+                    BlockDirections::new(check(0, -1), check(0, 1), check(-1, 0), check(1, 0));
+
+                (Vec2::new(j as f32, i as f32), tile_index(color, directions))
+            })
+    })
+}
+
+fn draw_next_piece(
+    mut commands: Commands,
+    wells: Query<(&Piece, &WellNextPiece), Or<(Changed<Piece>, Changed<WellNextPiece>)>>,
+    assets: Res<BoardAssets>,
+) {
+    for (next, next_piece) in &wells {
+        let mut next_piece_commands = commands.entity(next_piece.0);
+        next_piece_commands
+            .despawn_children()
+            .with_children(|parent| {
+                for (offset, index) in piece_cells(&next) {
+                    parent.spawn((placed(assets.sprite(index), offset, 0.),));
+                }
+            });
+    }
+}
+
+fn draw_active_piece(
+    mut commands: Commands,
+    wells: Query<
+        (&GameState, &WellActivePiece),
+        Or<(Changed<GameState>, Changed<WellActivePiece>)>,
+    >,
+    mut q_xform: Query<&mut Transform>,
+    assets: Res<BoardAssets>,
+) -> Result {
+    for (state, active_piece) in &wells {
+        let mut active_piece_commands = commands.entity(active_piece.0);
+        active_piece_commands.despawn_children();
+        let GameState::ActivePiece { piece } = state else {
+            continue;
+        };
+        let mut active_piece_xform = q_xform.get_mut(active_piece.0)?;
+
+        let fade = Color::linear_rgba(0., 0., 0., 0.8 * (1. - piece.ticks_to_lock as f32 / 30.));
+
+        active_piece_xform.translation =
+            tile_position(WELL_ORIGIN + Vec2::new(piece.x as f32, piece.y as f32), 0.);
+        active_piece_commands.with_children(|parent| {
+            for (offset, index) in piece_cells(&piece) {
+                parent.spawn(placed(assets.sprite(index), offset, layer::ACTIVE_PIECE));
+                parent.spawn(placed(
+                    Sprite::from_color(fade, Vec2::ONE),
+                    offset,
+                    layer::LOCK_FADE,
+                ));
+            }
+        });
+    }
+
+    Ok(())
+}
+
+fn draw_hud(
+    levels: Query<(&Level, &WellHud), Or<(Changed<Level>, Changed<WellHud>)>>,
+    mut spans: Query<(&mut TextSpan, &mut HudTextSize)>,
+) -> Result {
+    for (level, hud) in &levels {
+        let gravity = level_to_gravity(level.0);
+        let (amount, unit, unit_size) = if gravity >= 256 {
+            (gravity / 256, "G", 32.)
+        } else {
+            (gravity / 2, " /128", 24.)
+        };
+
+        for (entity, text) in [
+            (hud.gravity, amount.to_string()),
+            (hud.gravity_unit, unit.to_string()),
+            (hud.level, level.0.to_string()),
+            (hud.next_level, format!(" /{}", (level.0 / 100 + 1) * 100)),
+        ] {
+            if let Ok((mut span, _)) = spans.get_mut(entity) {
+                span.0 = text;
+            }
+        }
+        if let Ok((_, mut size)) = spans.get_mut(hud.gravity_unit) {
+            size.0 = unit_size;
+        }
+    }
+    Ok(())
+}
+
+fn draw_well_tiles(
+    mut commands: Commands,
+    wells: Query<(&Well, &WellTiles)>,
+    assets: Res<BoardAssets>,
+) {
+    for (well, tiles) in &wells {
+        let mut tiles_commands = commands.entity(tiles.0);
+        tiles_commands.despawn_children().with_children(|parent| {
+            for (i, row) in well.blocks.iter().enumerate() {
+                for (j, tile) in row.iter().enumerate() {
+                    let Some(tile) = tile else { continue };
+                    let (x, y) = (j as i32, i as i32);
+                    let cell = Vec2::new(j as f32, i as f32);
+
+                    let fetch = |dx, dy| {
+                        at(&well.blocks, x + dx, y + dy)
+                            .and_then(|b| b.as_ref())
+                            .filter(|b| b.color == tile.color)
+                            .map(|b| b.directions)
+                    };
+                    let directions = tile.directions.match_with(
+                        fetch(0, -1),
+                        fetch(0, 1),
+                        fetch(-1, 0),
+                        fetch(1, 0),
+                    );
+
+                    parent.spawn(placed(
+                        assets.sprite(tile_index(tile.color, directions)),
+                        cell,
+                        layer::TILES,
+                    ));
+                    parent.spawn(placed(
+                        Sprite::from_color(TILE_SHADOW, Vec2::ONE),
+                        cell,
+                        layer::SHADOW,
+                    ));
+
+                    let empty = |dx, dy| matches!(at(&well.blocks, x + dx, y + dy), Some(None));
+                    let edges = [(0, -1), (0, 1), (-1, 0), (1, 0)]
+                        .into_iter()
+                        .filter(|&(dx, dy)| empty(dx, dy));
+                    let corners = [(-1, -1), (1, -1), (-1, 1), (1, 1)]
+                        .into_iter()
+                        .filter(|&(dx, dy)| !empty(dx, 0) && !empty(0, dy) && empty(dx, dy));
+
+                    for (dx, dy) in edges.chain(corners) {
+                        let (offset, size) = edge_rect(dx, dy);
+                        parent.spawn(placed(
+                            Sprite::from_color(TILE_OUTLINE, size),
+                            cell + offset,
+                            layer::OUTLINE,
+                        ));
+                    }
+                }
+            }
+        });
+    }
+}
+
+fn grid_position(index: usize, grid: UVec2) -> Vec2 {
+    let cell = Vec2::new((index % GRID_COLS) as f32, (index / GRID_COLS) as f32);
+    (cell - (grid.as_vec2() - 1.) / 2.) * GRID_PITCH
+}
+
+fn fit_to_window(
+    window: Single<Ref<Window>, With<PrimaryWindow>>,
+    mut q_boards: Query<Mut<Transform>, With<Well>>,
+    mut q_huds: Query<(Mut<HudTextSize>, &mut Transform, &mut TextFont), Without<Well>>,
+    tile_size: Res<TileSize>,
+) {
+    if !(window.is_changed()
+        || tile_size.is_changed()
+        || q_boards.iter().any(|it| it.is_added())
+        || q_huds.iter().any(|it| it.0.is_added()))
+    {
+        return;
+    }
+
+    let physical = window.physical_size().as_vec2();
+    let scale_factor = window.scale_factor();
+    let half = physical / 2.;
+    let snap = (half.floor() - half) * Vec2::new(1., -1.) / scale_factor;
+    let grid = grid_size(q_boards.count());
+
+    for (idx, mut xform) in q_boards.iter_mut().enumerate() {
+        let position = grid_position(idx, grid) * tile_size.0;
+        xform.translation = snap.extend(0.) + tile_position(position, 0.);
+        xform.scale = Vec3::new(tile_size.0, tile_size.0, 1.);
+    }
+
+    for (size, mut xform, mut font) in &mut q_huds {
+        xform.translation = tile_position(HUD_ORIGIN * tile_size.0, layer::HUD);
+        if tile_size.is_changed() || size.is_changed() {
+            font.font_size = FontSize::Px(size.0 * tile_size.0 / TEXT_TILE_PX);
+        }
+    }
+}

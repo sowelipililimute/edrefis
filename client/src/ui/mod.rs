@@ -1,0 +1,83 @@
+#![allow(dead_code)]
+
+use bevy::{picking::hover::Hovered, prelude::*};
+
+pub mod background;
+pub mod border;
+pub mod colors;
+mod effect;
+pub mod events;
+pub mod font;
+mod plugin;
+mod transients;
+
+pub use plugin::plugin;
+
+/// Runs a function on an entity's Node when inserted as a bundle
+pub fn style(f: impl FnOnce(&mut Node) + Send + Sync + 'static) -> impl Bundle {
+    effect::effect(move |entity| {
+        let mut node = entity.entry::<Node>().or_default().into_mut();
+        f(&mut node);
+    })
+}
+
+pub fn column() -> impl Bundle {
+    style(|node| {
+        node.display = Display::Flex;
+        node.flex_direction = FlexDirection::Column;
+    })
+}
+
+pub fn row() -> impl Bundle {
+    style(|node| {
+        node.display = Display::Flex;
+        node.flex_direction = FlexDirection::Row;
+    })
+}
+
+pub fn padding(px: f32) -> impl Bundle {
+    style(move |node| {
+        node.padding = UiRect::all(Val::Px(px));
+    })
+}
+
+pub fn padding_xy(px_x: f32, px_y: f32) -> impl Bundle {
+    style(move |node| {
+        node.padding = UiRect::axes(Val::Px(px_x), Val::Px(px_y));
+    })
+}
+
+pub fn padding_each(top: f32, right: f32, bottom: f32, left: f32) -> impl Bundle {
+    style(move |node| {
+        node.padding = UiRect::new(Val::Px(left), Val::Px(right), Val::Px(top), Val::Px(bottom))
+    })
+}
+
+pub fn spacing(px: f32) -> impl Bundle {
+    style(move |node| {
+        node.row_gap = Val::Px(px);
+        node.column_gap = Val::Px(px);
+    })
+}
+
+pub fn modular(normal: f32, ratio: f32, rescale: i32) -> f32 {
+    if rescale == 0 {
+        normal
+    } else if rescale < 0 {
+        normal * ratio.powi(rescale)
+    } else {
+        normal * ratio.powi(rescale - 1)
+    }
+}
+
+pub fn on_hover(bundle: impl transients::TransientBundle<transients::Hover>) -> impl Bundle {
+    (bundle.into_transient(), Hovered::default())
+}
+
+pub fn on_press(bundle: impl transients::TransientBundle<transients::Press>) -> impl Bundle {
+    bundle.into_transient()
+}
+
+pub fn text(text: impl Into<String>) -> impl Bundle {
+    Text::new(text)
+}

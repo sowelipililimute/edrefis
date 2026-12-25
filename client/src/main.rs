@@ -1,11 +1,14 @@
-pub mod graphics;
-pub mod input;
-pub mod net;
+mod graphics;
+mod input;
+mod net;
+mod scene;
+mod state;
+mod ui;
 
 use bevy::prelude::*;
-use graphics::GameViewPlugin;
-use input::GameInputPlugin;
-use net::NetPlugin;
+use logic::field::field_system;
+
+use crate::state::{ClientState, NetworkState};
 
 fn main() {
     let app_window = Some(Window {
@@ -18,7 +21,16 @@ fn main() {
         primary_window: app_window,
         ..default()
     }))
-    .add_plugins((NetPlugin, GameViewPlugin, GameInputPlugin));
+    // .add_plugins((NetPlugin, GameViewPlugin, GameInputPlugin))
+    .init_state::<ClientState>()
+    .add_sub_state::<NetworkState>()
+    .add_plugins(scene::title::plugin)
+    .add_plugins(ui::plugin)
+    .add_plugins(graphics::assets::plugin)
+    .add_plugins(graphics::background::plugin)
+    .add_plugins(graphics::wells::plugin)
+    .add_plugins(graphics::scaling::plugin)
+    .add_systems(FixedUpdate, field_system);
 
     app.run();
 }
