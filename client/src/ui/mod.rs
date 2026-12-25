@@ -35,6 +35,15 @@ pub fn row() -> impl Bundle {
     })
 }
 
+pub fn grid_columns(
+    items: impl Into<Vec<RepeatedGridTrack>> + Send + Sync + 'static,
+) -> impl Bundle {
+    style(|node| {
+        node.display = Display::Grid;
+        node.grid_template_columns = items.into();
+    })
+}
+
 pub fn padding(px: f32) -> impl Bundle {
     style(move |node| {
         node.padding = UiRect::all(Val::Px(px));

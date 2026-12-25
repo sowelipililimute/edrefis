@@ -1,35 +1,11 @@
-use crate::{state::NetworkState, ui::*};
-use bevy::{prelude::*, ui_widgets::Button};
+use crate::{scene::ui::button, state::NetworkState, ui::*};
+use bevy::prelude::*;
 
 use crate::state::ClientState;
 
 pub fn plugin(app: &mut App) {
     app.add_systems(OnEnter(ClientState::Title), setup)
         .add_observer(update);
-}
-
-fn spacing_scale(rescale: i32) -> f32 {
-    modular(2., 1.25, rescale)
-}
-
-fn text_scale(rescale: i32) -> f32 {
-    modular(16., 1.25, rescale)
-}
-
-fn button() -> impl Bundle {
-    (
-        Button::default(),
-        padding_xy(spacing_scale(2), spacing_scale(1)),
-        border::rounded(4.),
-        border::color(colors::SLATE_500),
-        border::width(1),
-        background::color(colors::SLATE_200),
-        border::shadow(colors::BLACK.with_alpha(0.05), (0., 1.), 0., 2.),
-        font::color(colors::SLATE_900),
-        font::size(text_scale(1)),
-        on_hover(background::color(colors::SLATE_300)),
-        on_press((background::color(colors::SLATE_400), border::shadow_none())),
-    )
 }
 
 #[derive(Event, Clone, Debug)]
@@ -65,7 +41,6 @@ fn update(
 }
 
 fn setup(mut commands: Commands) {
-    commands.spawn(Camera2d);
     commands.spawn((
         DespawnOnExit(ClientState::Title),
         column(),
@@ -88,11 +63,11 @@ fn setup(mut commands: Commands) {
                 text("start multiplayer game"),
                 events::on_activate(Action::Multiplayer)
             ),
-            // (
-            //     button(),
-            //     text("settings"),
-            //     events::on_activate(Action::Settings)
-            // ),
+            (
+                button(),
+                text("settings"),
+                events::on_activate(Action::Settings)
+            ),
             (button(), text("exit"), events::on_activate(Action::Exit)),
         ],
     ));

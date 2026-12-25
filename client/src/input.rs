@@ -1,4 +1,9 @@
-use bevy::prelude::*;
+use std::collections::HashMap;
+
+use bevy::{
+    prelude::*,
+    settings::{ReflectSettingsGroup, SettingsGroup},
+};
 use bevy_enhanced_input::prelude::*;
 use lightyear::prelude::{
     Controlled,
@@ -14,6 +19,10 @@ impl Plugin for GameInputPlugin {
         app.add_plugins(EnhancedInputPlugin)
             .add_input_context_to::<FixedPreUpdate, LocalPlayer>()
             .add_observer(bind_controls)
+            .add_systems(
+                Update,
+                on_controls_changed.run_if(resource_changed::<KeyBindings>),
+            )
             .add_systems(
                 FixedPreUpdate,
                 sample_inputs
@@ -33,27 +42,75 @@ struct Held;
 #[derive(Component)]
 struct BoundInput(Input);
 
-fn default_bindings(input: Input) -> Vec<Binding> {
-    let (key, button) = match input {
-        Input::Up => (KeyCode::ArrowUp, Some(GamepadButton::DPadUp)),
-        Input::Down => (KeyCode::ArrowDown, Some(GamepadButton::DPadDown)),
-        Input::Left => (KeyCode::ArrowLeft, Some(GamepadButton::DPadLeft)),
-        Input::Right => (KeyCode::ArrowRight, Some(GamepadButton::DPadRight)),
-        Input::CW => (KeyCode::KeyX, Some(GamepadButton::East)),
-        Input::CCW => (KeyCode::KeyZ, Some(GamepadButton::South)),
-        Input::CW2 => (KeyCode::KeyV, Some(GamepadButton::North)),
-        Input::CCW2 => (KeyCode::KeyC, Some(GamepadButton::West)),
-        Input::DebugLevel => (KeyCode::KeyA, None),
-        Input::Start => (KeyCode::Enter, Some(GamepadButton::Start)),
-    };
-
-    [Some(key.into()), button.map(Binding::from)]
-        .into_iter()
-        .flatten()
-        .collect()
+#[derive(SettingsGroup, Reflect, Resource, Default)]
+#[reflect(Resource, SettingsGroup, Default)]
+#[settings_group(group = "my_group")]
+pub struct KeyBindings {
+    inputs: HashMap<Input, Vec<Binding>>,
 }
 
-fn bind_controls(field: On<Add<Controlled>>, mut commands: Commands) {
+const fn key(code: KeyCode) -> Binding {
+    Binding::Keyboard {
+        key: code,
+        mod_keys: ModKeys::empty(),
+    }
+}
+
+const fn pad(btn: GamepadButton) -> Binding {
+    Binding::GamepadButton(btn)
+}
+
+impl KeyBindings {
+    pub fn default_bindings_arrows(input: Input) -> &'static [Binding] {
+        match input {
+            Input::Up => const { &[key(KeyCode::ArrowUp), pad(GamepadButton::DPadUp)] },
+            Input::Down => const { &[key(KeyCode::ArrowDown), pad(GamepadButton::DPadDown)] },
+            Input::Left => const { &[key(KeyCode::ArrowLeft), pad(GamepadButton::DPadLeft)] },
+            Input::Right => const { &[key(KeyCode::ArrowRight), pad(GamepadButton::DPadRight)] },
+            Input::CW => const { &[key(KeyCode::KeyX), pad(GamepadButton::East)] },
+            Input::CCW => const { &[key(KeyCode::KeyZ), pad(GamepadButton::South)] },
+            Input::CW2 => const { &[key(KeyCode::KeyV), pad(GamepadButton::North)] },
+            Input::CCW2 => const { &[key(KeyCode::KeyC), pad(GamepadButton::West)] },
+            Input::DebugLevel => const { &[key(KeyCode::KeyA)] },
+            Input::Start => const { &[key(KeyCode::Enter), pad(GamepadButton::Start)] },
+        }
+    }
+    pub fn default_bindings_wasd(input: Input) -> &'static [Binding] {
+        match input {
+            Input::Up => const { &[key(KeyCode::KeyW), pad(GamepadButton::DPadUp)] },
+            Input::Down => const { &[key(KeyCode::KeyS), pad(GamepadButton::DPadDown)] },
+            Input::Left => const { &[key(KeyCode::KeyA), pad(GamepadButton::DPadLeft)] },
+            Input::Right => const { &[key(KeyCode::KeyD), pad(GamepadButton::DPadRight)] },
+            Input::CW => const { &[key(KeyCode::KeyJ), pad(GamepadButton::East)] },
+            Input::CCW => const { &[key(KeyCode::KeyK), pad(GamepadButton::South)] },
+            Input::CW2 => const { &[key(KeyCode::KeyL), pad(GamepadButton::North)] },
+            Input::CCW2 => const { &[key(KeyCode::Semicolon), pad(GamepadButton::West)] },
+            Input::DebugLevel => const { &[key(KeyCode::KeyQ)] },
+            Input::Start => const { &[key(KeyCode::Enter), pad(GamepadButton::Start)] },
+        }
+    }
+    pub fn bindings(&self, input: Input) -> &[Binding] {
+        if let Some(bindings) = self.inputs.get(&input) {
+            bindings
+        } else {
+            Self::default_bindings_arrows(input)
+        }
+    }
+    pub fn set_binding(&mut self, input: Input, binding: Vec<Binding>) {
+        self.inputs.insert(input, binding);
+    }
+    pub fn reset_to(&mut self, bindings: fn(Input) -> &'static [Binding]) {
+        for input in Input::ALL {
+            self.inputs.insert(input, bindings(input).into());
+        }
+    }
+}
+
+fn bind_controls(
+    field: On<Add<Controlled>>,
+    mut commands: Commands,
+    key_bindings: Res<KeyBindings>,
+) {
     commands
         .entity(field.entity)
         .insert((
@@ -66,12 +123,30 @@ fn bind_controls(field: On<Add<Controlled>>, mut commands: Commands) {
                 actions
                     .spawn((Action::<Held>::new(), BoundInput(input)))
                     .with_related_entities::<BindingOf>(|bindings| {
-                        for binding in default_bindings(input) {
-                            bindings.spawn(binding);
+                        for binding in key_bindings.bindings(input) {
+                            bindings.spawn(*binding);
                         }
                     });
             }
         });
+}
+
+fn on_controls_changed(
+    q_actions: Query<(Entity, &BoundInput, &Bindings)>,
+    mut commands: Commands,
+    key_bindings: Res<KeyBindings>,
+) {
+    for (entity, action, bindings) in &q_actions {
+        for binding in bindings {
+            commands.entity(binding).despawn();
+        }
+        let mut cmds = commands.entity(entity);
+        cmds.with_related_entities::<BindingOf>(|bindings| {
+            for binding in key_bindings.bindings(action.0) {
+                bindings.spawn(*binding);
+            }
+        });
+    }
 }
 
 fn sample_inputs(

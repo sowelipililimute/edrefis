@@ -1,0 +1,183 @@
+use crate::{input::KeyBindings, scene::ui::button, ui::*};
+use bevy::{
+    input::{ButtonState, gamepad::GamepadButtonStateChangedEvent},
+    prelude::*,
+    settings::SaveSettingsSync,
+};
+use bevy_enhanced_input::binding::{Binding, mod_keys::ModKeys};
+use logic::input::Input;
+
+use crate::state::ClientState;
+
+pub fn plugin(app: &mut App) {
+    app.add_systems(OnEnter(ClientState::Options), setup)
+        .add_systems(
+            Update,
+            (
+                on_key_press.run_if(resource_changed::<ButtonInput<KeyCode>>),
+                on_gamepad_press,
+                rename_input_button.run_if(
+                    resource_changed::<KeyBindings>
+                        .or_else(resource_changed_or_removed::<RebindingInput>),
+                ),
+            ),
+        )
+        .add_observer(update);
+}
+
+#[derive(Event, Clone, Debug)]
+enum Action {
+    Back,
+    Save,
+    ResetArrow,
+    ResetWasd,
+    Rebind(Input),
+}
+
+#[derive(Resource, Debug)]
+pub struct RebindingInput(Input);
+
+#[derive(Component, Debug)]
+pub struct InputButton(Input);
+
+fn update(
+    event: On<Action>,
+    mut next_state: ResMut<NextState<ClientState>>,
+    mut input: ResMut<KeyBindings>,
+    mut commands: Commands,
+) {
+    match event.event() {
+        Action::Back => {
+            next_state.set(ClientState::Title);
+        }
+        Action::Save => {
+            commands.queue(SaveSettingsSync::IfChanged);
+        }
+        Action::ResetArrow => {
+            input.reset_to(KeyBindings::default_bindings_arrows);
+        }
+        Action::ResetWasd => {
+            input.reset_to(KeyBindings::default_bindings_wasd);
+        }
+        Action::Rebind(input) => {
+            commands.insert_resource(RebindingInput(*input));
+        }
+    }
+}
+
+fn on_key_press(
+    If(rebinding): If<Res<RebindingInput>>,
+    If(keyboard): If<Res<ButtonInput<KeyCode>>>,
+    mut bindings: ResMut<KeyBindings>,
+    mut commands: Commands,
+) {
+    for key in keyboard.get_just_pressed() {
+        bindings.set_binding(
+            rebinding.0,
+            vec![Binding::Keyboard {
+                key: *key,
+                mod_keys: ModKeys::empty(),
+            }],
+        );
+        commands.remove_resource::<RebindingInput>();
+        break;
+    }
+}
+
+fn on_gamepad_press(
+    mut events: MessageReader<GamepadButtonStateChangedEvent>,
+    If(rebinding): If<Res<RebindingInput>>,
+    mut bindings: ResMut<KeyBindings>,
+    mut commands: Commands,
+) {
+    for event in events.read() {
+        if event.state != ButtonState::Pressed {
+            continue;
+        }
+
+        bindings.set_binding(rebinding.0, vec![Binding::GamepadButton(event.button)]);
+        commands.remove_resource::<RebindingInput>();
+    }
+}
+
+fn input_string(key_bindings: &KeyBindings, input: Input) -> String {
+    key_bindings
+        .bindings(input)
+        .iter()
+        .map(|it| it.to_string())
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn rename_input_button(
+    mut buttons: Query<(&mut Text, &InputButton)>,
+    rebinding_input: Option<Res<RebindingInput>>,
+    key_bindings: Res<KeyBindings>,
+) {
+    for (mut text, input) in &mut buttons {
+        match rebinding_input {
+            Some(ref res) if res.0 == input.0 => {
+                text.0 = "rebinding...".into();
+            }
+            _ => {
+                text.0 = input_string(&key_bindings, input.0);
+            }
+        }
+    }
+}
+
+fn setup(mut commands: Commands, key_bindings: Res<KeyBindings>) {
+    commands
+        .spawn((
+            DespawnOnExit(ClientState::Title),
+            column(),
+            spacing(4.),
+            padding(10.),
+            style(|node| {
+                node.width = Val::Vw(100.);
+                node.height = Val::Vh(100.);
+            }),
+            background::color(colors::WHITE),
+        ))
+        .with_children(|parent| {
+            parent.spawn((text("settings"), font::color(colors::BLACK)));
+            parent
+                .spawn((
+                    grid_columns([GridTrack::min_content(), GridTrack::max_content()]),
+                    spacing(8.),
+                ))
+                .with_children(|grid| {
+                    for input in Input::ALL {
+                        grid.spawn((text(format!("{input:?}")), font::color(colors::BLACK)));
+                        grid.spawn((
+                            button(),
+                            text(input_string(&key_bindings, input)),
+                            events::on_activate(Action::Rebind(input)),
+                            InputButton(input),
+                        ));
+                    }
+                });
+            parent.spawn((
+                row(),
+                spacing(4.),
+                children![
+                    (
+                        button(),
+                        text("back to title"),
+                        events::on_activate(Action::Back)
+                    ),
+                    (button(), text("save"), events::on_activate(Action::Save)),
+                    (
+                        button(),
+                        text("reset (arrow)"),
+                        events::on_activate(Action::ResetArrow)
+                    ),
+                    (
+                        button(),
+                        text("reset (wasd)"),
+                        events::on_activate(Action::ResetWasd)
+                    ),
+                ],
+            ));
+        });
+}

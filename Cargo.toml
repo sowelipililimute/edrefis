@@ -13,7 +13,7 @@ resolver = "2"
 [workspace.dependencies]
 bevy = { version = "0.20.1", default-features = false, features = ["std"] }
 lightyear = { version = "0.31", default-features = false, features = ["std", "replication", "prediction", "input_native", "raw_connection", "webtransport", "websocket"] }
-bevy_enhanced_input = { version = "0.27.2", default-features = false }
+bevy_enhanced_input = { version = "0.27.2", default-features = false, features = ["reflect"] }
 serde = { version = "1.0", default-features = false, features = ["derive"] }
 
 [profile.dev]

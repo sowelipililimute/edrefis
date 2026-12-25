@@ -21,6 +21,7 @@ bevy = { workspace = true, features = [
     "default_font",
     "png",
     "ui_picking",
+    "bevy_settings",
 ] }
 bevy_enhanced_input = { workspace = true }
 lightyear = { workspace = true, features = ["client"] }

@@ -4,7 +4,7 @@ mod scene;
 mod state;
 mod ui;
 
-use bevy::prelude::*;
+use bevy::{prelude::*, settings::SettingsPlugin};
 use lightyear::prelude::*;
 use logic::{
     field::field_system,
@@ -12,7 +12,7 @@ use logic::{
 };
 
 use crate::{
-    input::GameInputPlugin,
+    input::{GameInputPlugin, KeyBindings},
     state::{ClientState, NetworkState},
 };
 
@@ -33,18 +33,24 @@ fn main() {
         },
         ProtocolPlugin,
     ))
+    .register_type::<KeyBindings>()
+    .add_plugins(SettingsPlugin::new("cc.blackquill.edrefis"))
     .add_plugins(GameInputPlugin)
     .init_state::<ClientState>()
     .init_resource::<PredictionManager>()
     .add_sub_state::<NetworkState>()
     .add_plugins(scene::title::plugin)
     .add_plugins(scene::game::plugin)
+    .add_plugins(scene::settings::plugin)
     .add_plugins(ui::plugin)
     .add_plugins(graphics::assets::plugin)
     .add_plugins(graphics::background::plugin)
     .add_plugins(graphics::wells::plugin)
     .add_plugins(graphics::scaling::plugin)
-    .add_systems(FixedUpdate, field_system);
+    .add_systems(FixedUpdate, field_system)
+    .add_systems(Startup, |mut commands: Commands| {
+        commands.spawn(Camera2d);
+    });
 
     app.run();
 }
