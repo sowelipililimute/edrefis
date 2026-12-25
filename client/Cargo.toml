@@ -9,6 +9,24 @@ dynamic_linking = ["bevy/dynamic_linking"]
 
 [dependencies]
 logic = { path = "../logic" }
-bevy = { workspace = true, features = ["2d", "ui"] }
+bevy = { workspace = true, features = [
+    "async_executor",
+    "bevy_gilrs",
+    "bevy_log",
+    "bevy_sprite_render",
+    "bevy_state",
+    "bevy_ui_render",
+    "bevy_ui_widgets",
+    "bevy_winit",
+    "default_font",
+    "png",
+    "ui_picking",
+] }
 bevy_enhanced_input = { workspace = true }
 lightyear = { workspace = true, features = ["client"] }
+
+[target.'cfg(target_family = "wasm")'.dependencies]
+bevy = { workspace = true, features = ["webgl2"] }
+
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+bevy = { workspace = true, features = ["multi_threaded", "wayland", "x11"] }

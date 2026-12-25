@@ -5,7 +5,6 @@
 pub mod field;
 pub mod hooks;
 pub mod input;
-pub mod instant;
 pub mod piece;
 pub mod protocol;
 pub mod randomizer;

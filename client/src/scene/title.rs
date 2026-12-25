@@ -88,11 +88,11 @@ fn setup(mut commands: Commands) {
                 text("start multiplayer game"),
                 events::on_activate(Action::Multiplayer)
             ),
-            (
-                button(),
-                text("settings"),
-                events::on_activate(Action::Settings)
-            ),
+            // (
+            //     button(),
+            //     text("settings"),
+            //     events::on_activate(Action::Settings)
+            // ),
             (button(), text("exit"), events::on_activate(Action::Exit)),
         ],
     ));

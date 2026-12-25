@@ -1,13 +1,7 @@
 use bevy::prelude::*;
 use logic::field::field_bundle;
-use std::{
-    env, fs,
-    hash::{BuildHasher, RandomState},
-    net::{Ipv4Addr, SocketAddr},
-};
 
 use lightyear::prelude::{client::*, *};
-use logic::protocol::{DEFAULT_ADDRESS, DEV_CERT_DIGEST_PATH, DEV_PRIVATE_KEY, PROTOCOL_ID};
 
 use crate::state::NetworkState;
 
@@ -26,35 +20,16 @@ fn on_singleplayer(mut commands: Commands) {
 }
 
 fn on_multiplayer(mut commands: Commands) -> Result {
-    let server_addr: SocketAddr = env::var("EDREFIS_SERVER")
-        .as_deref()
-        .unwrap_or(DEFAULT_ADDRESS)
-        .parse()?;
-    let certificate_digest = match env::var("EDREFIS_CERT_DIGEST") {
-        Ok(digest) => digest,
-        Err(_) => fs::read_to_string(DEV_CERT_DIGEST_PATH).map_err(|error| {
-            format!(
-                "no certificate digest at {DEV_CERT_DIGEST_PATH}, is the server running? {error}"
-            )
-        })?,
-    };
-
-    let auth = Authentication::Manual {
-        server_addr,
-        client_id: RandomState::new().hash_one(()),
-        private_key: DEV_PRIVATE_KEY,
-        protocol_id: PROTOCOL_ID,
-    };
     let client = commands
         .spawn((
             DespawnOnExit(NetworkState::Multiplayer),
-            NetcodeClient::new(auth, NetcodeConfig::default())?,
-            LocalAddr((Ipv4Addr::UNSPECIFIED, 0).into()),
-            PeerAddr(server_addr),
+            RawClient,
+            #[cfg(target_family = "wasm")]
+            LocalAddr(([0, 0, 0, 0], 0).into()),
             ReplicationReceiver,
             WebTransportClientIo {
-                certificate_digest,
-                target: None,
+                target: Some("https://edrefis.blackquill.cc:8088/".into()),
+                certificate_digest: String::new(),
             },
         ))
         .id();

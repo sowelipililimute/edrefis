@@ -7,3 +7,4 @@ edition = "2024"
 logic = { path = "../logic" }
 bevy = { workspace = true, features = ["bevy_log", "bevy_state", "multi_threaded"] }
 lightyear = { workspace = true, features = ["server", "webtransport_self_signed"] }
+tokio = { version = "1", features = ["rt", "fs"] }

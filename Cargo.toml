@@ -5,19 +5,15 @@
 [workspace]
 members = [
     "client",
-    # "client_native",
-    # "client_web",
     "logic",
-    # "nanotime",
     "server",
-    # "tests",
 ]
 resolver = "2"
 
 [workspace.dependencies]
 bevy = { version = "0.20.1", default-features = false, features = ["std"] }
-lightyear = { version = "0.31", default-features = false, features = ["std", "replication", "prediction", "input_native", "netcode", "webtransport"] }
-bevy_enhanced_input = "0.27.2"
+lightyear = { version = "0.31", default-features = false, features = ["std", "replication", "prediction", "input_native", "raw_connection", "webtransport"] }
+bevy_enhanced_input = { version = "0.27.2", default-features = false }
 serde = { version = "1.0", default-features = false, features = ["derive"] }
 
 [profile.dev]
@@ -25,3 +21,10 @@ opt-level = 1
 
 [profile.dev.package."*"]
 opt-level = 3
+
+[profile.wasm-release]
+inherits = "release"
+opt-level = "s"
+lto = "fat"
+codegen-units = 1
+strip = "symbols"
