@@ -13,10 +13,10 @@ use crate::{
     well::Well,
 };
 
-#[derive(Copy, Clone, Eq, PartialEq, Hash, Component, Serialize, Deserialize)]
+#[derive(Copy, Clone, Eq, PartialEq, Hash, Component, Serialize, Deserialize, Debug)]
 pub struct Level(pub u32);
 
-#[derive(Debug, Clone, Component, Serialize, Deserialize)]
+#[derive(Debug, Clone, Component, Serialize, Deserialize, PartialEq, Eq)]
 pub enum GameState {
     ActivePiece {
         piece: Piece,
@@ -124,22 +124,11 @@ pub fn field_system(
         &mut InputState,
         &ActionState<FrameInputs>,
     )>,
-    mut tick: Local<u32>,
 ) {
-    *tick += 1;
-
-    for (
-        _uid,
-        mut well,
-        mut next,
-        mut level,
-        mut state,
-        mut randomizer,
-        mut inputs,
-        held,
-    ) in q_field
+    for (_uid, mut well, mut next, mut level, mut state, mut randomizer, mut inputs, held) in
+        q_field
     {
-        inputs.tick(*tick, held.0);
+        inputs.tick(held.0);
 
         if inputs.just_pressed(Input::DebugLevel) {
             level.0 += 50;

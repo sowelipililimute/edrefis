@@ -1,6 +1,5 @@
 use crate::{state::NetworkState, ui::*};
 use bevy::{prelude::*, ui_widgets::Button};
-use logic::field::field_bundle;
 
 use crate::state::ClientState;
 
@@ -46,13 +45,11 @@ fn update(
     mut next_state: ResMut<NextState<ClientState>>,
     mut next_network_state: ResMut<NextState<NetworkState>>,
     mut exit: MessageWriter<AppExit>,
-    mut commands: Commands,
 ) {
     match event.event() {
         Action::Singleplayer => {
             next_state.set(ClientState::InGame);
             next_network_state.set(NetworkState::Singleplayer);
-            commands.spawn(field_bundle(4));
         }
         Action::Multiplayer => {
             next_state.set(ClientState::InGame);

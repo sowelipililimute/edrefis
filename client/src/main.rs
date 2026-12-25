@@ -1,14 +1,20 @@
 mod graphics;
 mod input;
-mod net;
 mod scene;
 mod state;
 mod ui;
 
 use bevy::prelude::*;
-use logic::field::field_system;
+use lightyear::prelude::*;
+use logic::{
+    field::field_system,
+    protocol::{ProtocolPlugin, tick_duration},
+};
 
-use crate::state::{ClientState, NetworkState};
+use crate::{
+    input::GameInputPlugin,
+    state::{ClientState, NetworkState},
+};
 
 fn main() {
     let app_window = Some(Window {
@@ -21,10 +27,18 @@ fn main() {
         primary_window: app_window,
         ..default()
     }))
-    // .add_plugins((NetPlugin, GameViewPlugin, GameInputPlugin))
+    .add_plugins((
+        client::ClientPlugins {
+            tick_duration: tick_duration(),
+        },
+        ProtocolPlugin,
+    ))
+    .add_plugins(GameInputPlugin)
     .init_state::<ClientState>()
+    .init_resource::<PredictionManager>()
     .add_sub_state::<NetworkState>()
     .add_plugins(scene::title::plugin)
+    .add_plugins(scene::game::plugin)
     .add_plugins(ui::plugin)
     .add_plugins(graphics::assets::plugin)
     .add_plugins(graphics::background::plugin)

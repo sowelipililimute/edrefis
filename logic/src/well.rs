@@ -80,7 +80,7 @@ pub struct Tile {
 pub const WELL_COLS: usize = 10;
 pub const WELL_ROWS: usize = 21;
 
-#[derive(Serialize, Deserialize, Clone, Debug, Component)]
+#[derive(Serialize, Deserialize, Clone, Debug, Component, PartialEq, Eq)]
 pub struct Well {
     pub blocks: [[Option<Tile>; WELL_COLS]; WELL_ROWS],
 }

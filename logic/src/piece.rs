@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::input::{Input, InputState};
 use crate::well::{Block, BlockDirections, Tile, Well, WELL_COLS, WELL_ROWS};
 
-#[derive(Copy, Clone, Debug, Serialize, Deserialize)]
+#[derive(Copy, Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Rotation {
     R0,
     R90,
@@ -18,7 +18,7 @@ pub enum Rotation {
     R270,
 }
 
-#[derive(Copy, Clone, Serialize, Deserialize, Debug)]
+#[derive(Copy, Clone, Serialize, Deserialize, Debug, PartialEq, Eq)]
 pub enum Rotations {
     IPiece,
     OPiece,
@@ -85,7 +85,7 @@ impl Rotation {
     }
 }
 
-#[derive(Copy, Clone, Debug, Serialize, Deserialize, Component)]
+#[derive(Copy, Clone, Debug, Serialize, Deserialize, Component, PartialEq, Eq)]
 pub struct Piece {
     pub rotation: Rotation,
     pub rotations: Rotations,

@@ -56,12 +56,13 @@ impl FrameInputs {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default, Component)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, Component, PartialEq, Eq)]
 pub struct InputState {
     previous: FrameInputs,
     inputs: [u32; Input::COUNT],
     input_tickstamps: [u32; Input::COUNT],
     inputs_up: [u32; Input::COUNT],
+    current_tick: u32,
 }
 
 impl InputState {
@@ -108,11 +109,13 @@ impl InputState {
             _ => frame.is_set(code),
         }
     }
-    pub fn tick(&mut self, tick: u32, frame: FrameInputs) {
+    pub fn tick(&mut self, frame: FrameInputs) {
+        self.current_tick += 1;
+
         let rising = frame.0 & !self.previous.0;
         for i in Input::ALL {
             if rising & 1 << i as u16 != 0 {
-                self.input_tickstamps[i as usize] = tick;
+                self.input_tickstamps[i as usize] = self.current_tick;
             }
         }
         for input in Input::ALL {

@@ -5,8 +5,9 @@ use lightyear::prelude::{input::native::InputPlugin, *};
 
 use crate::{
     field::{GameState, Level},
-    input::FrameInputs,
+    input::{FrameInputs, InputState},
     piece::Piece,
+    randomizer::Randomizer,
     well::Well,
 };
 
@@ -28,9 +29,11 @@ impl Plugin for ProtocolPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(InputPlugin::<FrameInputs>::default());
 
-        app.component::<Well>().replicate();
-        app.component::<Piece>().replicate();
-        app.component::<Level>().replicate();
-        app.component::<GameState>().replicate();
+        app.component::<Well>().replicate().predict();
+        app.component::<Piece>().replicate().predict();
+        app.component::<Level>().replicate().predict();
+        app.component::<GameState>().replicate().predict();
+        app.component::<Randomizer>().replicate().predict();
+        app.component::<InputState>().replicate().predict();
     }
 }

@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{piece::Piece, well::Block};
 
-#[derive(Serialize, Deserialize, Clone, Component)]
+#[derive(Serialize, Deserialize, Clone, Component, PartialEq, Eq, Debug)]
 pub enum Randomizer {
     TTATGM2P { seed: u32, history: [u8; 4] },
 }
