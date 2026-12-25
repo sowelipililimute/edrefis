@@ -4,12 +4,13 @@
 
 use std::cmp::max;
 
-use nanoserde::{DeJson, SerJson};
+use bevy::prelude::*;
+use serde::{Deserialize, Serialize};
 
 use crate::input::{Input, InputState};
 use crate::well::{Block, BlockDirections, Tile, Well, WELL_COLS, WELL_ROWS};
 
-#[derive(Copy, Clone, Debug, SerJson, DeJson)]
+#[derive(Copy, Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Rotation {
     R0,
     R90,
@@ -17,7 +18,7 @@ pub enum Rotation {
     R270,
 }
 
-#[derive(Copy, Clone, SerJson, DeJson, Debug)]
+#[derive(Copy, Clone, Serialize, Deserialize, Debug, PartialEq, Eq)]
 pub enum Rotations {
     IPiece,
     OPiece,
@@ -84,7 +85,7 @@ impl Rotation {
     }
 }
 
-#[derive(Copy, Clone, Debug, SerJson, DeJson)]
+#[derive(Copy, Clone, Debug, Serialize, Deserialize, Component, PartialEq, Eq)]
 pub struct Piece {
     pub rotation: Rotation,
     pub rotations: Rotations,
@@ -187,18 +188,11 @@ impl Piece {
             }
         }
     }
-    pub fn do_lock(&self, well: &mut Well, inputs: &InputState) -> bool {
-        if self.collides_with(well, 0, 1, self.rotation)
+    pub fn should_lock(&self, well: &Well, inputs: &InputState) -> bool {
+        self.collides_with(well, 0, 1, self.rotation)
             && (self.ticks_to_lock == 0 || inputs.pressed(Input::Down))
-        {
-            self.lock_to(well);
-            // sounds.lock();
-            true
-        } else {
-            false
-        }
     }
-    fn lock_to(&self, well: &mut Well) {
+    pub fn lock_to(&self, well: &mut Well) {
         let current = self.rotations.piece_map()[self.rotation];
         for (ri, row) in current.iter().enumerate() {
             for (ci, col) in row.iter().enumerate() {

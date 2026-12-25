@@ -2,9 +2,11 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-use nanoserde::{DeJson, SerJson};
-
-use crate::net::Tick;
+use bevy::{
+    ecs::entity::{EntityMapper, MapEntities},
+    prelude::*,
+};
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Copy, Clone, Eq, PartialEq, Hash)]
 #[repr(u8)]
@@ -37,13 +39,13 @@ impl Input {
     ];
 }
 
-#[derive(Debug, Default, Copy, Clone, Eq, PartialEq, SerJson, DeJson)]
+#[derive(Debug, Default, Copy, Clone, Eq, PartialEq, Serialize, Deserialize, Reflect)]
 #[repr(transparent)]
 pub struct FrameInputs(u16);
 
-#[derive(Debug, Default, Clone, Copy)]
-#[repr(transparent)]
-pub struct PendingInput(pub FrameInputs);
+impl MapEntities for FrameInputs {
+    fn map_entities<E: EntityMapper>(&mut self, _mapper: &mut E) {}
+}
 
 impl FrameInputs {
     pub fn is_set(self, i: Input) -> bool {
@@ -54,12 +56,13 @@ impl FrameInputs {
     }
 }
 
-#[derive(Debug, Clone, SerJson, DeJson, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default, Component, PartialEq, Eq)]
 pub struct InputState {
     previous: FrameInputs,
     inputs: [u32; Input::COUNT],
-    input_tickstamps: [Tick; Input::COUNT],
+    input_tickstamps: [u32; Input::COUNT],
     inputs_up: [u32; Input::COUNT],
+    current_tick: u32,
 }
 
 impl InputState {
@@ -106,11 +109,13 @@ impl InputState {
             _ => frame.is_set(code),
         }
     }
-    pub fn tick(&mut self, tick: Tick, frame: FrameInputs) {
+    pub fn tick(&mut self, frame: FrameInputs) {
+        self.current_tick += 1;
+
         let rising = frame.0 & !self.previous.0;
         for i in Input::ALL {
             if rising & 1 << i as u16 != 0 {
-                self.input_tickstamps[i as usize] = tick;
+                self.input_tickstamps[i as usize] = self.current_tick;
             }
         }
         for input in Input::ALL {

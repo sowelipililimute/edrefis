@@ -1,68 +1,71 @@
-use hecs::Entity;
-use logic::{
-    field::{GameState, Level, field_system, set_input, spawn_field},
-    hooks::Sounds,
-    net::World,
-    piece::Piece,
-    well::Well,
+use bevy::prelude::*;
+use logic::field::field_bundle;
+use std::{
+    env, fs,
+    hash::{BuildHasher, RandomState},
+    net::{Ipv4Addr, SocketAddr},
 };
 
-use crate::{
-    client::Client,
-    gpu::{
-        context::{Context, ContextError},
-        frame::Frame,
-    },
-    input::ClientInputs,
-    scene::{DrawContext, Scene, Transition},
-};
+use lightyear::prelude::{client::*, *};
+use logic::protocol::{DEFAULT_ADDRESS, DEV_CERT_DIGEST_PATH, DEV_PRIVATE_KEY, PROTOCOL_ID};
 
-pub struct Game {
-    client: Client,
-    field: Entity,
+use crate::state::NetworkState;
+
+pub fn plugin(app: &mut App) {
+    app.add_systems(OnEnter(NetworkState::Singleplayer), on_singleplayer)
+        .add_systems(OnEnter(NetworkState::Multiplayer), on_multiplayer)
+        .add_observer(on_disconnect);
 }
 
-impl Game {
-    pub fn new() -> Game {
-        let mut client = Client::new();
-        let field = spawn_field(&mut client.world);
-
-        Game { client, field }
-    }
+fn on_singleplayer(mut commands: Commands) {
+    commands.spawn((
+        field_bundle(4),
+        Controlled,
+        DespawnOnExit(NetworkState::Singleplayer),
+    ));
 }
 
-impl Scene for Game {
-    fn tick(&mut self, inputs: &mut dyn ClientInputs, _sounds: &mut dyn Sounds) -> Transition {
-        self.client.world.increment_tick();
-        set_input(&mut self.client.world, self.field, inputs.sample());
-        field_system(&mut self.client.world);
+fn on_multiplayer(mut commands: Commands) -> Result {
+    let server_addr: SocketAddr = env::var("EDREFIS_SERVER")
+        .as_deref()
+        .unwrap_or(DEFAULT_ADDRESS)
+        .parse()?;
+    let certificate_digest = match env::var("EDREFIS_CERT_DIGEST") {
+        Ok(digest) => digest,
+        Err(_) => fs::read_to_string(DEV_CERT_DIGEST_PATH).map_err(|error| {
+            format!(
+                "no certificate digest at {DEV_CERT_DIGEST_PATH}, is the server running? {error}"
+            )
+        })?,
+    };
 
-        Transition::None
-    }
+    let auth = Authentication::Manual {
+        server_addr,
+        client_id: RandomState::new().hash_one(()),
+        private_key: DEV_PRIVATE_KEY,
+        protocol_id: PROTOCOL_ID,
+    };
+    let client = commands
+        .spawn((
+            DespawnOnExit(NetworkState::Multiplayer),
+            NetcodeClient::new(auth, NetcodeConfig::default())?,
+            LocalAddr((Ipv4Addr::UNSPECIFIED, 0).into()),
+            PeerAddr(server_addr),
+            ReplicationReceiver,
+            WebTransportClientIo {
+                certificate_digest,
+                target: None,
+            },
+        ))
+        .id();
+    commands.trigger(Connect { entity: client });
+    Ok(())
+}
 
-    fn draw(
-        &mut self,
-        _gpu: &Context<'_>,
-        draw: &mut DrawContext,
-        frame: &mut Frame<'_, '_>,
-    ) -> Result<(), ContextError> {
-        for (well, level, state, next) in self
-            .client
-            .world
-            .query_mut::<(&Well, &Level, &GameState, &Piece)>()
-        {
-            match state {
-                GameState::ActivePiece { piece, .. } => {
-                    draw.graphics
-                        .render(*level, well, Some(piece), next, frame, &mut draw.text)?
-                }
-                _ => draw
-                    .graphics
-                    .render(*level, well, None, next, frame, &mut draw.text)?,
-            }
-            break;
-        }
-
-        Ok(())
+fn on_disconnect(client: On<Add<Disconnected>>, reasons: Query<&Disconnected>) {
+    if let Ok(disconnected) = reasons.get(client.entity)
+        && disconnected.reason != DisconnectedReason::Unknown
+    {
+        error!("lost the server: {}", disconnected.reason);
     }
 }

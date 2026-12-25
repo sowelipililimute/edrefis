@@ -5,21 +5,23 @@
 [workspace]
 members = [
     "client",
-    "client_native",
-    "client_web",
+    # "client_native",
+    # "client_web",
     "logic",
-    "nanotime",
+    # "nanotime",
     "server",
-    "tests",
+    # "tests",
 ]
 resolver = "2"
 
 [workspace.dependencies]
-hecs = "0.11.1"
-nanoserde = "0.1.37"
-tokio = { version = "1", features = ["full"] }
-tokio-tungstenite = "0.30"
-futures-util = "0.3.34"
-wgpu = { version = "23.0.0", features = ["webgl"] }
-web-sys = { version = "0.3.76", features = ["KeyboardEvent", "HtmlCanvasElement", "console", "Performance", "Window"] }
-thiserror = "2.0.21"
+bevy = { version = "0.20.1", default-features = false, features = ["std"] }
+lightyear = { version = "0.31", default-features = false, features = ["std", "replication", "prediction", "input_native", "netcode", "webtransport"] }
+bevy_enhanced_input = "0.27.2"
+serde = { version = "1.0", default-features = false, features = ["derive"] }
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3

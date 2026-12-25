@@ -8,8 +8,6 @@ version = "0.1.0"
 edition = "2021"
 
 [dependencies]
-hecs = { workspace = true }
-nanoserde = { workspace = true }
-
-[target.'cfg(target_family="wasm")'.dependencies]
-web-sys = { workspace = true }
+bevy = { workspace = true }
+lightyear = { workspace = true }
+serde = { workspace = true }
