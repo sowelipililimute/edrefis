@@ -40,7 +40,7 @@ fn on_multiplayer(mut commands: Commands) {
         if !js_sys::Reflect::get(&window, &"WebTransport".into())
             .is_ok_and(|value| value.is_function())
         {
-            connect_socket(&mut commands, format!("wss://{HOST}/"));
+            connect_socket(&mut commands, format!("wss://{HOST}/ws"));
             return;
         }
     }
@@ -110,7 +110,7 @@ fn check_fallback(
         } else if failed || timeout.0.tick(time.delta()).is_finished() {
             warn!("WebTransport connection failed or timed out, trying WebSocket");
             commands.entity(entity).despawn();
-            connect_socket(&mut commands, format!("wss://{HOST}/"));
+            connect_socket(&mut commands, format!("wss://{HOST}/ws"));
         }
     }
 }

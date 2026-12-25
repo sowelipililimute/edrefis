@@ -6,7 +6,7 @@ use std::{
 
 use bevy::{app::ScheduleRunnerPlugin, log::LogPlugin, prelude::*, state::app::StatesPlugin};
 use lightyear::prelude::{server::*, *};
-use lightyear::websocket::prelude::{endpoint::ServerConfig, rustls};
+use lightyear::websocket::prelude::endpoint::ServerConfig;
 use logic::{
     field::{field_bundle, field_system},
     protocol::{ProtocolPlugin, tick_duration},
@@ -75,22 +75,10 @@ fn start_endpoints(commands: &mut Commands) -> Result {
         .parse()?;
     let certificate = load_identity(address)?;
 
-    let chain = certificate
-        .certificate_chain()
-        .as_slice()
-        .iter()
-        .map(|cert| cert.der().to_vec().into())
-        .collect();
-    let key = certificate.private_key().secret_der().to_vec().try_into()?;
-    let tls = rustls::ServerConfig::builder_with_provider(
-        rustls::crypto::aws_lc_rs::default_provider().into(),
-    )
-    .with_safe_default_protocol_versions()?
-    .with_no_client_auth()
-    .with_single_cert(chain, key)?;
+    let socket_address = SocketAddr::from(([127, 0, 0, 1], address.port()));
     let config = ServerConfig::builder()
-        .with_bind_address(address)
-        .with_tls_config(tls);
+        .with_bind_address(socket_address)
+        .with_no_encryption();
     let transport = commands
         .spawn((
             RawServer,
@@ -99,7 +87,7 @@ fn start_endpoints(commands: &mut Commands) -> Result {
         ))
         .id();
     let socket = commands
-        .spawn((LocalAddr(address), WebSocketEndpoint { config }))
+        .spawn((LocalAddr(socket_address), WebSocketEndpoint { config }))
         .id();
     commands.trigger(Start { entity: transport });
     commands.trigger(LinkStart { entity: socket });

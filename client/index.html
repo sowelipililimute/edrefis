@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>edrefis</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; }
+    canvas { display: block; width: 100% !important; height: 100% !important; outline: none; }
+    #status { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+    body:has(canvas) #status { display: none; }
+  </style>
+</head>
+<body>
+  <div id="status" role="status">Loading edrefis…</div>
+  <script type="module">
+    const version = '__BUILD_ID__';
+    try {
+      const { default: init } = await import(`./client.js?v=${version}`);
+      await init({ module_or_path: `./client_bg.wasm?v=${version}` });
+    } catch (error) {
+      document.querySelector('#status').textContent = 'Could not start edrefis. ' + error.message;
+      console.error(error);
+    }
+  </script>
+</body>
+</html>

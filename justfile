@@ -9,3 +9,10 @@ wasm-opt: wasm-bindgen
         --enable-reference-types --enable-multivalue --strip-producers \
         target/web/client_bg.wasm -o target/web/client_bg.wasm.tmp
     mv target/web/client_bg.wasm.tmp target/web/client_bg.wasm
+
+web-index: wasm-opt
+    #!/usr/bin/env sh
+    set -eu
+    version=$(shasum -a 256 target/web/client.js target/web/client_bg.wasm | shasum -a 256 | cut -c1-16)
+    sed "s/__BUILD_ID__/$version/g" client/index.html > target/web/index.html.tmp
+    mv target/web/index.html.tmp target/web/index.html
