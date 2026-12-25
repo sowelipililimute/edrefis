@@ -6,6 +6,7 @@ use lightyear::prelude::{client::*, *};
 use crate::state::NetworkState;
 
 const HOST: &str = "edrefis.blackquill.cc:8088";
+const WS_HOST: &str = "edrefis.blackquill.cc";
 
 #[derive(Component)]
 struct PendingWebTransport(Timer);
@@ -34,13 +35,13 @@ fn on_multiplayer(mut commands: Commands) {
     if let Some(window) = web_sys::window() {
         let host = window.location().host().unwrap_or_default();
         if host.ends_with(".discordsays.com") {
-            connect_socket(&mut commands, format!("wss://{host}/ws"));
+            connect_socket(&mut commands, format!("wss://{WS_HOST}/ws"));
             return;
         }
         if !js_sys::Reflect::get(&window, &"WebTransport".into())
             .is_ok_and(|value| value.is_function())
         {
-            connect_socket(&mut commands, format!("wss://{HOST}/ws"));
+            connect_socket(&mut commands, format!("wss://{WS_HOST}/ws"));
             return;
         }
     }
@@ -110,7 +111,7 @@ fn check_fallback(
         } else if failed || timeout.0.tick(time.delta()).is_finished() {
             warn!("WebTransport connection failed or timed out, trying WebSocket");
             commands.entity(entity).despawn();
-            connect_socket(&mut commands, format!("wss://{HOST}/ws"));
+            connect_socket(&mut commands, format!("wss://{WS_HOST}/ws"));
         }
     }
 }
