@@ -6,6 +6,7 @@ use std::{
 
 use bevy::{app::ScheduleRunnerPlugin, log::LogPlugin, prelude::*, state::app::StatesPlugin};
 use lightyear::prelude::{server::*, *};
+use lightyear::websocket::prelude::{endpoint::ServerConfig, rustls};
 use logic::{
     field::{field_bundle, field_system},
     protocol::{ProtocolPlugin, tick_duration},
@@ -66,7 +67,7 @@ fn load_identity(address: SocketAddr) -> Result<Identity> {
     }
 }
 
-fn server_bundle() -> Result<impl Bundle> {
+fn start_endpoints(commands: &mut Commands) -> Result {
     let address: SocketAddr = env::args()
         .nth(1)
         .as_deref()
@@ -74,41 +75,69 @@ fn server_bundle() -> Result<impl Bundle> {
         .parse()?;
     let certificate = load_identity(address)?;
 
-    Ok((
-        RawServer,
-        LocalAddr(address),
-        WebTransportEndpoint { certificate },
-    ))
+    let chain = certificate
+        .certificate_chain()
+        .as_slice()
+        .iter()
+        .map(|cert| cert.der().to_vec().into())
+        .collect();
+    let key = certificate.private_key().secret_der().to_vec().try_into()?;
+    let tls = rustls::ServerConfig::builder_with_provider(
+        rustls::crypto::aws_lc_rs::default_provider().into(),
+    )
+    .with_safe_default_protocol_versions()?
+    .with_no_client_auth()
+    .with_single_cert(chain, key)?;
+    let config = ServerConfig::builder()
+        .with_bind_address(address)
+        .with_tls_config(tls);
+    let transport = commands
+        .spawn((
+            RawServer,
+            LocalAddr(address),
+            WebTransportEndpoint { certificate },
+        ))
+        .id();
+    let socket = commands
+        .spawn((LocalAddr(address), WebSocketEndpoint { config }))
+        .id();
+    commands.trigger(Start { entity: transport });
+    commands.trigger(LinkStart { entity: socket });
+    Ok(())
 }
 
 fn listen(mut commands: Commands, mut exit: MessageWriter<AppExit>) {
-    let bundle = match server_bundle() {
-        Ok(bundle) => bundle,
-        Err(err) => {
-            error!("cannot start server: {err}");
-            exit.write(AppExit::error());
-            return;
-        }
-    };
-    let server = commands.spawn(bundle).id();
-    commands.trigger(Start { entity: server });
-}
-
-fn on_endpoint_closed(
-    event: On<Insert<Unlinked>>,
-    endpoints: Query<(&LocalAddr, &Unlinked), With<RawServer>>,
-    mut exit: MessageWriter<AppExit>,
-) {
-    if let Ok((addr, unlinked)) = endpoints.get(event.entity)
-        && let UnlinkReason::TransportError(reason) = &unlinked.reason
-    {
-        error!("WebTransport failed at {}: {reason}", addr.0);
+    if let Err(err) = start_endpoints(&mut commands) {
+        error!("cannot start server: {err}");
         exit.write(AppExit::error());
     }
 }
 
-fn enable_replication(link: On<Add<LinkOf>>, mut commands: Commands) {
-    commands.entity(link.entity).insert(ReplicationSender);
+fn on_endpoint_closed(
+    event: On<Insert<Unlinked>>,
+    endpoints: Query<(&LocalAddr, &Unlinked, Has<WebSocketEndpoint>), With<Endpoint>>,
+    mut exit: MessageWriter<AppExit>,
+) {
+    if let Ok((addr, unlinked, socket)) = endpoints.get(event.entity)
+        && let UnlinkReason::TransportError(reason) = &unlinked.reason
+    {
+        let protocol = if socket { "WebSocket" } else { "WebTransport" };
+        error!("{protocol} failed at {}: {reason}", addr.0);
+        exit.write(AppExit::error());
+    }
+}
+
+fn enable_replication(
+    link: On<Add<LinkOf>>,
+    server: Single<Entity, With<RawServer>>,
+    links: Query<&LinkOf>,
+    mut commands: Commands,
+) {
+    let mut peer = commands.entity(link.entity);
+    if links.get(link.entity).unwrap().endpoint != *server {
+        peer.insert(LinkOf { endpoint: *server });
+    }
+    peer.insert(ReplicationSender);
 }
 
 fn spawn_player(

@@ -5,9 +5,18 @@ use lightyear::prelude::{client::*, *};
 
 use crate::state::NetworkState;
 
+const HOST: &str = "edrefis.blackquill.cc:8088";
+
+#[derive(Component)]
+struct PendingWebTransport(Timer);
+
 pub fn plugin(app: &mut App) {
     app.add_systems(OnEnter(NetworkState::Singleplayer), on_singleplayer)
         .add_systems(OnEnter(NetworkState::Multiplayer), on_multiplayer)
+        .add_systems(
+            Update,
+            check_fallback.run_if(in_state(NetworkState::Multiplayer)),
+        )
         .add_observer(on_disconnect);
 }
 
@@ -19,7 +28,38 @@ fn on_singleplayer(mut commands: Commands) {
     ));
 }
 
-fn on_multiplayer(mut commands: Commands) -> Result {
+fn on_multiplayer(mut commands: Commands) {
+    #[cfg(target_family = "wasm")]
+    if let Some(window) = web_sys::window() {
+        let host = window.location().host().unwrap_or_default();
+        if host.ends_with(".discordsays.com") {
+            connect_socket(&mut commands, format!("wss://{host}/ws"));
+            return;
+        }
+        if !js_sys::Reflect::get(&window, &"WebTransport".into())
+            .is_ok_and(|value| value.is_function())
+        {
+            connect_socket(&mut commands, format!("wss://{HOST}/"));
+            return;
+        }
+    }
+    connect(
+        &mut commands,
+        (
+            WebTransportClientIo {
+                target: Some(format!("https://{HOST}/")),
+                certificate_digest: String::new(),
+            },
+            PendingWebTransport(Timer::from_seconds(5.0, TimerMode::Once)),
+        ),
+    );
+}
+
+fn connect_socket(commands: &mut Commands, url: String) {
+    connect(commands, WebSocketClientIo::from_url(default(), url));
+}
+
+fn connect(commands: &mut Commands, transport: impl Bundle) {
     let client = commands
         .spawn((
             DespawnOnExit(NetworkState::Multiplayer),
@@ -27,20 +67,38 @@ fn on_multiplayer(mut commands: Commands) -> Result {
             #[cfg(target_family = "wasm")]
             LocalAddr(([0, 0, 0, 0], 0).into()),
             ReplicationReceiver,
-            WebTransportClientIo {
-                target: Some("https://edrefis.blackquill.cc:8088/".into()),
-                certificate_digest: String::new(),
-            },
+            transport,
         ))
         .id();
     commands.trigger(Connect { entity: client });
-    Ok(())
 }
 
-fn on_disconnect(client: On<Add<Disconnected>>, reasons: Query<&Disconnected>) {
-    if let Ok(disconnected) = reasons.get(client.entity)
-        && disconnected.reason != DisconnectedReason::Unknown
-    {
-        error!("lost the server: {}", disconnected.reason);
+fn check_fallback(
+    mut commands: Commands,
+    time: Res<Time<Real>>,
+    mut pending: Query<(
+        Entity,
+        &mut PendingWebTransport,
+        Has<Connected>,
+        Has<Unlinked>,
+    )>,
+) {
+    for (entity, mut timeout, connected, failed) in &mut pending {
+        if connected {
+            commands.entity(entity).remove::<PendingWebTransport>();
+        } else if failed || timeout.0.tick(time.delta()).is_finished() {
+            warn!("WebTransport connection failed or timed out, trying WebSocket");
+            commands.entity(entity).despawn();
+            connect_socket(&mut commands, format!("wss://{HOST}/"));
+        }
+    }
+}
+
+fn on_disconnect(
+    client: On<Insert<Unlinked>>,
+    reasons: Query<&Unlinked, (With<RawClient>, Without<PendingWebTransport>)>,
+) {
+    if let Ok(unlinked) = reasons.get(client.entity) {
+        error!("server connection failed: {:?}", unlinked.reason);
     }
 }

@@ -27,6 +27,8 @@ lightyear = { workspace = true, features = ["client"] }
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 bevy = { workspace = true, features = ["webgl2"] }
+web-sys = { version = "0.3", features = ["Window", "Location"] }
+js-sys = "0.3"
 
 [target.'cfg(not(target_family = "wasm"))'.dependencies]
 bevy = { workspace = true, features = ["multi_threaded", "wayland", "x11"] }

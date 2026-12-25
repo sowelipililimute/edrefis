@@ -2625,8 +2625,10 @@ version = "0.1.0"
 dependencies = [
  "bevy",
  "bevy_enhanced_input",
+ "js-sys",
  "lightyear",
  "logic",
+ "web-sys",
 ]
 
 [[package]]
