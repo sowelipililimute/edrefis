@@ -21,7 +21,8 @@ pub fn plugin(app: &mut App) {
     app.add_systems(Startup, on_startup)
         .add_systems(OnEnter(PauseState::Paused), on_pause)
         .add_observer(action)
-        .add_observer(on_fire_pause);
+        .add_observer(on_fire_pause)
+        .add_observer(on_game_ended);
 }
 
 #[derive(Event, Clone, Debug)]
@@ -70,7 +71,7 @@ fn on_pause(
     me: Query<(), (With<Controlled>, With<Profile>)>,
     my_slot: Query<(), (With<Controlled>, With<FieldSlot>)>,
 ) {
-    let is_ongoing_multiplayer = !me.is_empty() && my_slot.is_empty();
+    let is_ongoing_multiplayer = !me.is_empty() && !my_slot.is_empty();
 
     commands
         .spawn((
@@ -100,4 +101,16 @@ fn on_pause(
             }
             parent.spawn((button(), text("exit"), events::on_activate(Message::Exit)));
         });
+}
+
+fn on_game_ended(
+    slot: On<Remove<FieldSlot>>,
+    mine: Query<(), With<Controlled>>,
+    pause_state: Option<ResMut<NextState<PauseState>>>,
+) {
+    if mine.contains(slot.entity)
+        && let Some(mut pause_state) = pause_state
+    {
+        pause_state.set_if_different(PauseState::Running);
+    }
 }

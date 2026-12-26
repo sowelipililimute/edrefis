@@ -5,11 +5,14 @@ use std::{
 };
 
 use bevy::{app::ScheduleRunnerPlugin, log::LogPlugin, prelude::*, state::app::StatesPlugin};
-use lightyear::prelude::{server::*, *};
 use lightyear::websocket::prelude::endpoint::ServerConfig;
+use lightyear::{
+    connection::network_target::TargetList,
+    prelude::{server::*, *},
+};
 use logic::{
     field::{FieldSlot, FieldSlotOf, FieldSlots, field_bundle, field_slot_bundle, field_system},
-    profile::{EndGame, Profile, SlotPlayer, StartSolo},
+    profile::{EndGame, Profile, SlotPlayer, StartDoubles, StartSolo},
     protocol::{DEV_CERT_DIGEST_PATH, ProtocolPlugin, tick_duration},
 };
 
@@ -32,9 +35,11 @@ fn main() -> AppExit {
         .add_systems(FixedUpdate, field_system)
         .add_systems(Update, spawn_players)
         .add_systems(Update, start_solo)
+        .add_systems(Update, start_doubles)
         .add_systems(Update, end_game)
         .add_observer(on_endpoint_closed)
         .add_observer(enable_replication)
+        .add_observer(on_slot_removed)
         .run()
 }
 
@@ -177,6 +182,72 @@ fn start_solo(
     }
 }
 
+fn start_doubles(
+    mut clients: Query<(
+        Entity,
+        &RemoteId,
+        &LobbyPlayer,
+        &mut MessageReceiver<StartDoubles>,
+    )>,
+    slots: Query<&ControlledBy, With<FieldSlot>>,
+    mut commands: Commands,
+    seed: Res<GameSeed>,
+    lobby_players: Query<&ControlledBy, With<Profile>>,
+    remote_ids: Query<&RemoteId>,
+) {
+    for (uid, client, player, mut receiver) in &mut clients {
+        let Some(msg) = receiver.receive().last() else {
+            continue;
+        };
+        let Ok(other_uid) = lobby_players.get(msg.0).map(|controlled| controlled.owner) else {
+            continue;
+        };
+        let Ok(other_client) = remote_ids.get(other_uid) else {
+            continue;
+        };
+        if other_uid == uid {
+            continue;
+        }
+        let already_playing = slots
+            .iter()
+            .any(|slot| slot.owner == uid || slot.owner == other_uid);
+        if already_playing {
+            continue;
+        }
+        let both = NetworkTarget::Only(TargetList::<PeerId>::from_slice(&[
+            client.0,
+            other_client.0,
+        ]));
+
+        commands
+            .spawn((
+                field_bundle(14, 21, 1),
+                Replicate::to_clients(NetworkTarget::All),
+                PredictionTarget::to_clients(both.clone()),
+            ))
+            .with_related::<FieldSlotOf>((
+                field_slot_bundle(seed.0, 3),
+                Replicate::to_clients(NetworkTarget::All),
+                PredictionTarget::to_clients(both.clone()),
+                ControlledBy {
+                    owner: uid,
+                    lifetime: Lifetime::SessionBased,
+                },
+                SlotPlayer(player.0),
+            ))
+            .with_related::<FieldSlotOf>((
+                field_slot_bundle(seed.0 + 1, 10),
+                Replicate::to_clients(NetworkTarget::All),
+                PredictionTarget::to_clients(both),
+                ControlledBy {
+                    owner: other_uid,
+                    lifetime: Lifetime::SessionBased,
+                },
+                SlotPlayer(msg.0),
+            ));
+    }
+}
+
 fn end_game(
     mut clients: Query<(Entity, &mut MessageReceiver<EndGame>)>,
     slots: Query<(&ControlledBy, &FieldSlotOf)>,
@@ -194,6 +265,16 @@ fn end_game(
             .entity(slot_of.0)
             .despawn_related::<FieldSlots>()
             .despawn();
+    }
+}
+
+fn on_slot_removed(
+    slot: On<Remove<FieldSlotOf>>,
+    slots: Query<&FieldSlotOf>,
+    mut commands: Commands,
+) {
+    if let Ok(slot_of) = slots.get(slot.entity) {
+        commands.entity(slot_of.0).try_despawn();
     }
 }
 
