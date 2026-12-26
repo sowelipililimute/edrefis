@@ -12,12 +12,15 @@ use lightyear::prelude::{
 };
 use logic::input::{FrameInputs, Input};
 
+use crate::state::PauseState;
+
 pub struct GameInputPlugin;
 
 impl Plugin for GameInputPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(EnhancedInputPlugin)
             .add_input_context_to::<FixedPreUpdate, LocalPlayer>()
+            .add_input_context::<AppInputs>()
             .add_observer(bind_controls)
             .add_systems(
                 Update,
@@ -25,22 +28,31 @@ impl Plugin for GameInputPlugin {
             )
             .add_systems(
                 FixedPreUpdate,
-                sample_inputs
+                sample_net_inputs
                     .in_set(InputSystems::WriteClientInputs)
                     .after(EnhancedInputSystems::Apply),
-            );
+            )
+            .add_systems(OnEnter(PauseState::Paused), pause_inputs)
+            .add_systems(OnExit(PauseState::Paused), unpause_inputs);
     }
 }
+
+#[derive(Component)]
+pub struct AppInputs;
 
 #[derive(Component)]
 pub struct LocalPlayer;
 
 #[derive(InputAction)]
 #[action_output(bool)]
-struct Held;
+struct NetInput;
+
+#[derive(InputAction)]
+#[action_output(bool)]
+pub struct Pause;
 
 #[derive(Component)]
-struct BoundInput(Input);
+pub struct BoundInput(pub Input);
 
 #[derive(SettingsGroup, Reflect, Resource, Default)]
 #[reflect(Resource, SettingsGroup, Default)]
@@ -121,7 +133,7 @@ fn bind_controls(
         .with_related_entities::<ActionOf<LocalPlayer>>(|actions| {
             for input in Input::ALL {
                 actions
-                    .spawn((Action::<Held>::new(), BoundInput(input)))
+                    .spawn((Action::<NetInput>::new(), BoundInput(input)))
                     .with_related_entities::<BindingOf>(|bindings| {
                         for binding in key_bindings.bindings(input) {
                             bindings.spawn(*binding);
@@ -149,9 +161,25 @@ fn on_controls_changed(
     }
 }
 
-fn sample_inputs(
+fn pause_inputs(players: Query<Entity, With<LocalPlayer>>, mut commands: Commands) {
+    for player in players {
+        commands
+            .entity(player)
+            .insert(ContextActivity::<LocalPlayer>::INACTIVE);
+    }
+}
+
+fn unpause_inputs(players: Query<Entity, With<LocalPlayer>>, mut commands: Commands) {
+    for player in players {
+        commands
+            .entity(player)
+            .insert(ContextActivity::<LocalPlayer>::ACTIVE);
+    }
+}
+
+fn sample_net_inputs(
     mut fields: Query<(&mut ActionState<FrameInputs>, &Actions<LocalPlayer>)>,
-    held: Query<(&BoundInput, &Action<Held>)>,
+    held: Query<(&BoundInput, &Action<NetInput>)>,
 ) {
     for (mut state, actions) in &mut fields {
         state.0 = held

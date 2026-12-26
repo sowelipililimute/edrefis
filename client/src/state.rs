@@ -15,3 +15,11 @@ pub enum NetworkState {
     Singleplayer,
     Multiplayer,
 }
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, SubStates)]
+#[source(ClientState = ClientState::InGame)]
+pub enum PauseState {
+    #[default]
+    Running,
+    Paused,
+}

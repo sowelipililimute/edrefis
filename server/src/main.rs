@@ -141,7 +141,7 @@ fn spawn_player(
     commands.spawn((
         field_bundle(seed.0),
         Replicate::to_clients(NetworkTarget::All),
-        PredictionTarget::to_clients(NetworkTarget::All),
+        PredictionTarget::to_clients(NetworkTarget::Single(id.0)),
         ControlledBy {
             owner: client.entity,
             lifetime: Lifetime::SessionBased,

@@ -13,7 +13,7 @@ use logic::{
 
 use crate::{
     input::{GameInputPlugin, KeyBindings},
-    state::{ClientState, NetworkState},
+    state::{ClientState, NetworkState, PauseState},
 };
 
 fn main() {
@@ -39,9 +39,11 @@ fn main() {
     .init_state::<ClientState>()
     .init_resource::<PredictionManager>()
     .add_sub_state::<NetworkState>()
+    .add_sub_state::<PauseState>()
     .add_plugins(scene::title::plugin)
     .add_plugins(scene::game::plugin)
     .add_plugins(scene::settings::plugin)
+    .add_plugins(scene::menu::plugin)
     .add_plugins(ui::plugin)
     .add_plugins(graphics::assets::plugin)
     .add_plugins(graphics::background::plugin)
