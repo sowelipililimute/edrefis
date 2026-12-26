@@ -97,7 +97,7 @@ pub struct Piece {
 }
 
 impl Piece {
-    pub fn new(color: Block) -> Piece {
+    pub fn new(color: Block, x: i32) -> Piece {
         let map = match color {
             Block::Red => Rotations::IPiece,
             Block::Orange => Rotations::LPiece,
@@ -111,33 +111,52 @@ impl Piece {
             rotation: Rotation::R0,
             rotations: map,
             color,
-            x: 3,
+            x,
             y: 0,
             ticks_to_lock: 30,
             ticks_to_next_gravity: 256,
         }
     }
-    pub fn do_sonic(&mut self, well: &Well, inputs: &InputState) {
+    pub fn cells(&self, r: Rotation) -> impl Iterator<Item = (i32, i32)> + use<> {
+        let (x, y) = (self.x, self.y);
+        self.rotations.piece_map()[r]
+            .iter()
+            .enumerate()
+            .flat_map(move |(ri, row)| {
+                row.iter()
+                    .enumerate()
+                    .filter(|(_, filled)| **filled)
+                    .map(move |(ci, _)| (x + ci as i32, y + ri as i32))
+            })
+    }
+    pub fn do_sonic(&mut self, well: &Well, pieces: &[Piece], inputs: &InputState) {
         if inputs.just_pressed(Input::Up) {
-            while !self.collides_with(well, 0, 1, self.rotation) {
+            while !self.blocked(well, pieces, 0, 1, self.rotation) {
                 self.y += 1;
                 self.ticks_to_lock = 30;
                 self.ticks_to_next_gravity = 256;
             }
         }
     }
-    pub fn do_horizontal(&mut self, well: &Well, inputs: &InputState) {
+    pub fn do_horizontal(&mut self, well: &Well, pieces: &[Piece], inputs: &InputState) {
         if inputs.just_pressed_or_das(Input::Left, 16) {
-            if !self.collides_with(well, -1, 0, self.rotation) {
+            if !self.blocked(well, pieces, -1, 0, self.rotation) {
                 self.x = self.x - 1;
             }
         } else if inputs.just_pressed_or_das(Input::Right, 16) {
-            if !self.collides_with(well, 1, 0, self.rotation) {
+            if !self.blocked(well, pieces, 1, 0, self.rotation) {
                 self.x = self.x + 1;
             }
         }
     }
-    pub fn do_gravity(&mut self, well: &Well, inputs: &InputState, rate: i32, inputs_active: bool) {
+    pub fn do_gravity(
+        &mut self,
+        well: &Well,
+        pieces: &[Piece],
+        inputs: &InputState,
+        rate: i32,
+        inputs_active: bool,
+    ) {
         if inputs.pressed(Input::Down) && inputs_active {
             self.ticks_to_next_gravity -= max(rate, 256);
         } else {
@@ -147,8 +166,10 @@ impl Piece {
         if self.ticks_to_next_gravity <= 0 {
             while self.ticks_to_next_gravity <= 0 {
                 if !self.collides_with(well, 0, 1, self.rotation) {
-                    self.y += 1;
                     self.ticks_to_lock = 30;
+                }
+                if !self.blocked(well, pieces, 0, 1, self.rotation) {
+                    self.y += 1;
                 }
                 self.ticks_to_next_gravity += 256;
             }
@@ -161,27 +182,29 @@ impl Piece {
 
         if self.collides_with(well, 0, 1, self.rotation) {
             self.ticks_to_lock -= 1;
+        }
+        if self.blocked(well, pieces, 0, 1, self.rotation) {
             self.ticks_to_next_gravity = 256;
         }
     }
-    pub fn do_rotate(&mut self, well: &Well, inputs: &InputState) {
+    pub fn do_rotate(&mut self, well: &Well, pieces: &[Piece], inputs: &InputState) {
         if inputs.just_pressed(Input::CW) || inputs.just_pressed(Input::CW2) {
-            if !self.collides_with(well, 0, 0, self.rotation.cw()) {
+            if !self.blocked(well, pieces, 0, 0, self.rotation.cw()) {
                 self.rotation = self.rotation.cw();
-            } else if !self.collides_with(well, 1, 0, self.rotation.cw()) {
+            } else if !self.blocked(well, pieces, 1, 0, self.rotation.cw()) {
                 self.rotation = self.rotation.cw();
                 self.x += 1;
-            } else if !self.collides_with(well, -1, 0, self.rotation.cw()) {
+            } else if !self.blocked(well, pieces, -1, 0, self.rotation.cw()) {
                 self.rotation = self.rotation.cw();
                 self.x -= 1;
             }
         } else if inputs.just_pressed(Input::CCW) || inputs.just_pressed(Input::CCW2) {
-            if !self.collides_with(well, 0, 0, self.rotation.ccw()) {
+            if !self.blocked(well, pieces, 0, 0, self.rotation.ccw()) {
                 self.rotation = self.rotation.ccw();
-            } else if !self.collides_with(well, 1, 0, self.rotation.ccw()) {
+            } else if !self.blocked(well, pieces, 1, 0, self.rotation.ccw()) {
                 self.rotation = self.rotation.ccw();
                 self.x += 1;
-            } else if !self.collides_with(well, -1, 0, self.rotation.ccw()) {
+            } else if !self.blocked(well, pieces, -1, 0, self.rotation.ccw()) {
                 self.rotation = self.rotation.ccw();
                 self.x -= 1;
             }
@@ -244,6 +267,18 @@ impl Piece {
             }
         }
         return false;
+    }
+    pub fn overlaps_with(&self, pieces: &[Piece], dx: i32, dy: i32, r: Rotation) -> bool {
+        self.cells(r).any(|(x, y)| {
+            pieces.iter().any(|other| {
+                other
+                    .cells(other.rotation)
+                    .any(|cell| cell == (x + dx, y + dy))
+            })
+        })
+    }
+    pub fn blocked(&self, well: &Well, pieces: &[Piece], dx: i32, dy: i32, r: Rotation) -> bool {
+        self.collides_with(well, dx, dy, r) || self.overlaps_with(pieces, dx, dy, r)
     }
 }
 

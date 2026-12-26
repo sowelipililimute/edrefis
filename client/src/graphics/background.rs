@@ -3,7 +3,6 @@ use logic::field::Level;
 
 use crate::{
     graphics::{assets::Backgrounds, layer},
-    input::LocalPlayer,
     state::ClientState,
 };
 
@@ -32,11 +31,15 @@ fn fit_to_window(
 }
 
 fn update_background(
-    level: Single<&Level, (With<LocalPlayer>, Changed<Level>)>,
+    level: Query<&Level, Changed<Level>>,
     backgrounds: Res<Backgrounds>,
     mut background: Single<&mut Sprite, With<Background>>,
 ) {
-    let mul = (level.0 / 100) as usize;
+    let Some(max) = level.iter().map(|it| it.0).max() else {
+        return;
+    };
+
+    let mul = (max / 100) as usize;
     let image = &backgrounds.0[mul.min(backgrounds.0.len() - 1) as usize];
     if background.image != *image {
         background.image = image.clone();

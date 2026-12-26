@@ -8,8 +8,9 @@ use bevy::{app::ScheduleRunnerPlugin, log::LogPlugin, prelude::*, state::app::St
 use lightyear::prelude::{server::*, *};
 use lightyear::websocket::prelude::endpoint::ServerConfig;
 use logic::{
-    field::{FieldSlotOf, field_bundle, field_slot_bundle, field_system},
+    field::{FieldSlot, FieldSlotOf, field_bundle, field_slot_bundle, field_system},
     protocol::{DEV_CERT_DIGEST_PATH, ProtocolPlugin, tick_duration},
+    well::Well,
 };
 
 #[derive(Resource)]
@@ -102,6 +103,12 @@ fn listen(mut commands: Commands, mut exit: MessageWriter<AppExit>) {
         error!("cannot start server: {err}");
         exit.write(AppExit::error());
     }
+
+    commands.spawn((
+        field_bundle(14, 21, 1),
+        Replicate::to_clients(NetworkTarget::All),
+        PredictionTarget::to_clients(NetworkTarget::All),
+    ));
 }
 
 fn on_endpoint_closed(
@@ -134,6 +141,8 @@ fn enable_replication(
 fn spawn_player(
     client: On<Add<Connected>>,
     clients: Query<&RemoteId, With<ClientOf>>,
+    slots: Query<Entity, With<FieldSlot>>,
+    field: Single<Entity, With<Well>>,
     seed: Res<GameSeed>,
     mut commands: Commands,
 ) {
@@ -141,19 +150,13 @@ fn spawn_player(
         return;
     };
     info!("{:?} joined", id.0);
-    commands
-        .spawn((
-            field_bundle(),
-            Replicate::to_clients(NetworkTarget::All),
-            PredictionTarget::to_clients(NetworkTarget::Single(id.0)),
-        ))
-        .with_related::<FieldSlotOf>((
-            field_slot_bundle(seed.0),
-            Replicate::to_clients(NetworkTarget::All),
-            PredictionTarget::to_clients(NetworkTarget::Single(id.0)),
-            ControlledBy {
-                owner: client.entity,
-                lifetime: Lifetime::SessionBased,
-            },
-        ));
+    commands.entity(*field).with_related::<FieldSlotOf>((
+        field_slot_bundle(seed.0, 3 + 7 * slots.count() as i32),
+        Replicate::to_clients(NetworkTarget::All),
+        PredictionTarget::to_clients(NetworkTarget::All),
+        ControlledBy {
+            owner: client.entity,
+            lifetime: Lifetime::SessionBased,
+        },
+    ));
 }

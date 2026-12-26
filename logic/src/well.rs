@@ -86,10 +86,17 @@ pub struct Well {
 }
 
 impl Well {
-    pub fn new() -> Well {
+    pub fn new(cols: usize, rows: usize, hidden_rows: usize) -> Well {
         Well {
-            blocks: vec![vec![None; 10]; 21],
-            hidden_rows: 1,
+            blocks: vec![vec![None; cols]; rows],
+            hidden_rows,
+        }
+    }
+    pub fn reset(&mut self) {
+        for row in &mut self.blocks {
+            for col in row {
+                *col = None;
+            }
         }
     }
     pub fn cols(&self) -> usize {

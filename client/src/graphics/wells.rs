@@ -1,6 +1,6 @@
 use bevy::{prelude::*, sprite::Anchor, window::PrimaryWindow};
 use logic::{
-    field::{ActivePieceState, FieldSlotOf, Level, NextPiece, level_to_gravity},
+    field::{ActivePieceState, FieldSlot, FieldSlotOf, Level, NextPiece, level_to_gravity},
     piece::Piece,
     well::{Block, BlockDirections, Well},
 };
@@ -89,15 +89,18 @@ fn spawn_layer(commands: &mut Commands, parent: Entity, origin: Vec2, layer: f32
 
 fn spawn_pieces(
     mut commands: Commands,
-    q_added_pieces: Query<(Entity, &FieldSlotOf), Added<ActivePieceState>>,
+    q_added_pieces: Query<(Entity, &FieldSlotOf, &FieldSlot), Added<ActivePieceState>>,
     q_well: Query<(Entity, &Well, &WellRootVisuals)>,
     assets: Res<BoardAssets>,
 ) -> Result {
-    for (piece, slot_of) in &q_added_pieces {
+    for (piece, slot_of, slot) in &q_added_pieces {
         let (well_uid, well, well_root) = q_well.get(slot_of.0)?;
         let frame_size = Vec2::new(well.cols() as f32 + 2., well.visible_rows() as f32 + 2.);
-        let next_origin = Vec2::new(-2., frame_size.y / -2. - 5.);
-        let next_panel = Vec2::new(frame_size.x, 3.);
+        let next_origin = Vec2::new(
+            slot.piece_spawn_x as f32 - frame_size.x / 2. + 1.,
+            frame_size.y / -2. - 5.,
+        );
+        let next_panel = Vec2::new(8., 3.);
 
         let active_piece = spawn_layer(&mut commands, well_root.0, Vec2::ZERO, 0.);
         let next_piece = spawn_layer(&mut commands, well_uid, next_origin, layer::NEXT_PIECE);
@@ -110,7 +113,7 @@ fn spawn_pieces(
                     custom_size: Some(next_panel),
                     ..Sprite::from_image(assets.next_gradient.clone())
                 },
-                Vec2::new(next_panel.x / -2., next_origin.y + 0.5),
+                Vec2::new(next_origin.x + next_panel.x / -2. + 2., next_origin.y + 0.5),
                 layer::WELL_BACKGROUND,
             ),
         ));

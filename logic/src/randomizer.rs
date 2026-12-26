@@ -23,7 +23,7 @@ impl Randomizer {
         let Randomizer::TTATGM2P { seed, .. } = self;
         Randomizer::new(*seed)
     }
-    pub fn next_piece(&mut self) -> Piece {
+    pub fn next_piece(&mut self, x: i32) -> Piece {
         match self {
             Randomizer::TTATGM2P {
                 ref mut seed,
@@ -55,13 +55,13 @@ impl Randomizer {
                 history[0] = r;
 
                 match r {
-                    0 => Piece::new(Block::Red),
-                    1 => Piece::new(Block::Green),
-                    2 => Piece::new(Block::Purple),
-                    3 => Piece::new(Block::Blue),
-                    4 => Piece::new(Block::Orange),
-                    5 => Piece::new(Block::Yellow),
-                    6 => Piece::new(Block::Cyan),
+                    0 => Piece::new(Block::Red, x),
+                    1 => Piece::new(Block::Green, x),
+                    2 => Piece::new(Block::Purple, x),
+                    3 => Piece::new(Block::Blue, x),
+                    4 => Piece::new(Block::Orange, x),
+                    5 => Piece::new(Block::Yellow, x),
+                    6 => Piece::new(Block::Cyan, x),
                     _ => unreachable!("invalid piece"),
                 }
             }

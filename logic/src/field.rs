@@ -30,6 +30,20 @@ pub enum ActivePieceState {
     Delay { ticks_remaining: i32 },
 }
 
+impl ActivePieceState {
+    pub fn piece(&self) -> Option<Piece> {
+        match self {
+            ActivePieceState::ActivePiece { piece } => Some(*piece),
+            ActivePieceState::Delay { .. } => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Component, Serialize, Deserialize, PartialEq, Eq)]
+pub struct FieldSlot {
+    pub piece_spawn_x: i32,
+}
+
 #[derive(Debug, Clone, Component, Serialize, Deserialize, PartialEq, Eq)]
 pub struct NextPiece(pub Piece);
 
@@ -109,44 +123,63 @@ pub fn level_to_gravity(level: u32) -> i32 {
     }
 }
 
-pub fn field_bundle() -> impl Bundle {
+pub fn field_bundle(cols: i32, rows: i32, hidden_rows: i32) -> impl Bundle {
     (
-        Well::new(),
+        Well::new(cols as usize, rows as usize, hidden_rows as usize),
         Level(0u32),
         GameState::Idle {},
         FieldSlots(vec![]),
     )
 }
 
-pub fn field_slot_bundle(seed: u32) -> impl Bundle {
+pub fn field_slot_bundle(seed: u32, piece_spawn_x: i32) -> impl Bundle {
     let mut randomizer = Randomizer::new(seed);
 
     (
         ActivePieceState::ActivePiece {
-            piece: randomizer.next_piece(),
+            piece: randomizer.next_piece(piece_spawn_x),
         },
-        NextPiece(randomizer.next_piece()),
+        NextPiece(randomizer.next_piece(piece_spawn_x)),
         randomizer,
         InputState::default(),
         ActionState::<FrameInputs>::default(),
+        FieldSlot { piece_spawn_x },
     )
 }
 
 pub fn field_system(
     q_field: Query<(&FieldSlots, &mut Well, &mut Level, &mut GameState)>,
     mut q_field_slots: Query<(
+        Entity,
         &mut ActivePieceState,
         &mut Randomizer,
         &mut InputState,
         &mut NextPiece,
+        &FieldSlot,
         &ActionState<FrameInputs>,
     )>,
 ) {
     for (slots, mut well, mut level, mut well_state) in q_field {
-        let mut iter = q_field_slots.iter_many_mut(&slots.0).matched();
-        while let Some((mut piece_state, mut randomizer, mut inputs, mut next, held)) =
-            iter.fetch_next()
-        {
+        let mut pieces: Vec<(i32, Entity, Option<Piece>)> = q_field_slots
+            .iter_many(&slots.0)
+            .matched()
+            .map(|(entity, state, _, _, _, slot, _)| (slot.piece_spawn_x, entity, state.piece()))
+            .collect();
+        pieces.sort_by_key(|(spawn_x, ..)| *spawn_x);
+
+        for i in 0..pieces.len() {
+            let entity = pieces[i].1;
+            let others: Vec<Piece> = pieces
+                .iter()
+                .filter(|(_, other, _)| *other != entity)
+                .filter_map(|(_, _, piece)| *piece)
+                .collect();
+            let Ok((_, mut piece_state, mut randomizer, mut inputs, mut next, field_slot, held)) =
+                q_field_slots.get_mut(entity)
+            else {
+                continue;
+            };
+
             inputs.tick(held.0);
 
             if inputs.just_pressed(Input::DebugLevel) {
@@ -155,10 +188,10 @@ pub fn field_system(
 
             match *piece_state {
                 ActivePieceState::ActivePiece { ref mut piece } => {
-                    piece.do_sonic(&well, &*inputs);
-                    piece.do_rotate(&well, &*inputs);
-                    piece.do_horizontal(&well, &*inputs);
-                    piece.do_gravity(&well, &*inputs, level_to_gravity(level.0), true);
+                    piece.do_sonic(&well, &others, &*inputs);
+                    piece.do_rotate(&well, &others, &*inputs);
+                    piece.do_horizontal(&well, &others, &*inputs);
+                    piece.do_gravity(&well, &others, &*inputs, level_to_gravity(level.0), true);
 
                     if piece.should_lock(&well, &*inputs) {
                         piece.lock_to(&mut well);
@@ -206,10 +239,15 @@ pub fn field_system(
                                 ticks_remaining: 60 * 5,
                             };
                         } else {
-                            next.0
-                                .do_gravity(&well, &*inputs, level_to_gravity(level.0), false);
+                            next.0.do_gravity(
+                                &well,
+                                &others,
+                                &*inputs,
+                                level_to_gravity(level.0),
+                                false,
+                            );
                             *piece_state = ActivePieceState::ActivePiece { piece: next.0 };
-                            *next = NextPiece(randomizer.next_piece());
+                            *next = NextPiece(randomizer.next_piece(field_slot.piece_spawn_x));
                             // sounds.block_spawn(next.color);
                         }
                     }
@@ -237,14 +275,21 @@ pub fn field_system(
 
                 if *ticks_remaining == 0 {
                     let mut iter = q_field_slots.iter_many_mut(&slots.0).matched();
-                    while let Some((mut piece_state, mut randomizer, _, mut next, _)) =
-                        iter.fetch_next()
+                    while let Some((
+                        _,
+                        mut piece_state,
+                        mut randomizer,
+                        _,
+                        mut next,
+                        field_slot,
+                        _,
+                    )) = iter.fetch_next()
                     {
                         let mut new_randomizer = randomizer.restarted();
-                        *well = Well::new();
-                        *next = NextPiece(new_randomizer.next_piece());
+                        well.reset();
+                        *next = NextPiece(new_randomizer.next_piece(field_slot.piece_spawn_x));
                         *piece_state = ActivePieceState::ActivePiece {
-                            piece: new_randomizer.next_piece(),
+                            piece: new_randomizer.next_piece(field_slot.piece_spawn_x),
                         };
                         *randomizer = new_randomizer;
                         level.0 = 0;
