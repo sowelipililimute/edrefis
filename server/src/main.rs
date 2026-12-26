@@ -5,13 +5,17 @@ use std::{
 };
 
 use bevy::{app::ScheduleRunnerPlugin, log::LogPlugin, prelude::*, state::app::StatesPlugin};
-use lightyear::websocket::prelude::endpoint::ServerConfig;
 use lightyear::{
     connection::network_target::TargetList,
-    prelude::{server::*, *},
+    input::server::InputValidationAppExt,
+    prelude::{input::native::NativeStateSequence, server::*, *},
+};
+use lightyear::{
+    input::server::authorize_controlled_targets, websocket::prelude::endpoint::ServerConfig,
 };
 use logic::{
     field::{FieldSlot, FieldSlotOf, FieldSlots, field_bundle, field_slot_bundle, field_system},
+    input::FrameInputs,
     profile::{EndGame, Profile, SlotPlayer, StartDoubles, StartSolo},
     protocol::{DEV_CERT_DIGEST_PATH, ProtocolPlugin, tick_duration},
 };
@@ -37,6 +41,7 @@ fn main() -> AppExit {
         .add_systems(Update, start_solo)
         .add_systems(Update, start_doubles)
         .add_systems(Update, end_game)
+        .add_input_validator(authorize_controlled_targets::<NativeStateSequence<FrameInputs>>)
         .add_observer(on_endpoint_closed)
         .add_observer(enable_replication)
         .add_observer(on_slot_removed)
