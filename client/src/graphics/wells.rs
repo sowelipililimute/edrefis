@@ -28,27 +28,26 @@ pub fn plugin(app: &mut App) {
 }
 
 #[derive(Component, Clone, Debug)]
-pub struct WellTilesVisuals(Entity);
+pub struct WellVisuals {
+    root: Entity,
+    tiles: Entity,
+    hud: WellHud,
+}
 
 #[derive(Component, Clone, Debug)]
-pub struct WellRootVisuals(Entity);
+pub struct SlotVisuals {
+    active: Entity,
+    preview: Entity,
+    name: Option<Entity>,
+}
 
-#[derive(Component, Clone, Debug)]
-pub struct ActivePieceVisuals(Entity);
-
-#[derive(Component, Clone, Debug)]
-pub struct NextPieceVisuals(Entity);
-
-#[derive(Component, Clone, Debug)]
+#[derive(Clone, Debug)]
 pub struct WellHud {
     gravity: Entity,
     gravity_unit: Entity,
     level: Entity,
     next_level: Entity,
 }
-
-#[derive(Component, Clone, Debug)]
-pub struct PlayerNameVisuals(Entity);
 
 #[derive(Component)]
 struct HudTextSize(f32);
@@ -99,12 +98,12 @@ fn spawn_layer(commands: &mut Commands, parent: Entity, origin: Vec2, layer: f32
 fn spawn_pieces(
     mut commands: Commands,
     q_added_pieces: Query<(Entity, &FieldSlotOf, &FieldSlot, Has<SlotPlayer>), Added<SlotState>>,
-    q_well: Query<(Entity, &Well, &WellRootVisuals)>,
+    q_well: Query<(Entity, &Well, &WellVisuals)>,
     assets: Res<BoardAssets>,
     tile_size: Res<TileSize>,
 ) -> Result {
     for (piece, slot_of, slot, has_player) in &q_added_pieces {
-        let (well_uid, well, well_root) = q_well.get(slot_of.0)?;
+        let (well_uid, well, well_visuals) = q_well.get(slot_of.0)?;
         let frame_size = Vec2::new(well.cols() as f32 + 2., well.visible_rows() as f32 + 2.);
         let name_height = if has_player { 1. } else { 0. };
         let next_origin = Vec2::new(
@@ -113,7 +112,7 @@ fn spawn_pieces(
         );
         let next_panel = Vec2::new(8., 3.);
 
-        let active_piece = spawn_layer(&mut commands, well_root.0, Vec2::ZERO, 0.);
+        let active_piece = spawn_layer(&mut commands, well_visuals.root, Vec2::ZERO, 0.);
         let next_piece = spawn_layer(&mut commands, well_uid, next_origin, layer::NEXT_PIECE);
 
         commands.spawn((
@@ -129,12 +128,7 @@ fn spawn_pieces(
             ),
         ));
 
-        commands.entity(piece).insert((
-            ActivePieceVisuals(active_piece),
-            NextPieceVisuals(next_piece),
-        ));
-
-        if has_player {
+        let name = if has_player {
             let name = commands
                 .spawn((
                     ChildOf(well_uid),
@@ -156,15 +150,23 @@ fn spawn_pieces(
                     Anchor::CENTER,
                 ))
                 .id();
-            commands.entity(piece).insert(PlayerNameVisuals(name));
-        }
+            Some(name)
+        } else {
+            None
+        };
+
+        commands.entity(piece).insert(SlotVisuals {
+            active: active_piece,
+            preview: next_piece,
+            name,
+        });
     }
 
     Ok(())
 }
 
 fn draw_player_names(
-    slots: Query<(&SlotPlayer, &PlayerNameVisuals)>,
+    slots: Query<(&SlotPlayer, &SlotVisuals)>,
     profiles: Query<&Profile>,
     mut labels: Query<(&mut Text2d, &mut HudTextSize)>,
 ) {
@@ -172,7 +174,10 @@ fn draw_player_names(
         let Ok(profile) = profiles.get(player.0) else {
             continue;
         };
-        let Ok((mut text, mut size)) = labels.get_mut(name.0) else {
+        let Some(name) = name.name else {
+            continue;
+        };
+        let Ok((mut text, mut size)) = labels.get_mut(name) else {
             continue;
         };
         if text.0 != profile.username {
@@ -278,13 +283,15 @@ fn spawn_fields(
         field_commands.insert((
             Transform::default(),
             Visibility::default(),
-            WellTilesVisuals(tiles),
-            WellRootVisuals(well_root),
-            WellHud {
-                gravity,
-                gravity_unit,
-                level,
-                next_level,
+            WellVisuals {
+                root: well_root,
+                tiles,
+                hud: WellHud {
+                    gravity,
+                    gravity_unit,
+                    level,
+                    next_level,
+                },
             },
         ));
     }
@@ -320,14 +327,11 @@ fn piece_cells(piece: &Piece) -> impl Iterator<Item = (Vec2, usize)> {
 
 fn draw_next_piece(
     mut commands: Commands,
-    wells: Query<
-        (&NextPiece, &NextPieceVisuals),
-        Or<(Changed<NextPiece>, Changed<NextPieceVisuals>)>,
-    >,
+    wells: Query<(&NextPiece, &SlotVisuals), Or<(Changed<NextPiece>, Changed<SlotVisuals>)>>,
     assets: Res<BoardAssets>,
 ) {
-    for (next, next_piece) in &wells {
-        let mut next_piece_commands = commands.entity(next_piece.0);
+    for (next, slot_visuals) in &wells {
+        let mut next_piece_commands = commands.entity(slot_visuals.preview);
         next_piece_commands
             .despawn_children()
             .with_children(|parent| {
@@ -340,20 +344,17 @@ fn draw_next_piece(
 
 fn draw_active_piece(
     mut commands: Commands,
-    wells: Query<
-        (&SlotState, &ActivePieceVisuals),
-        Or<(Changed<SlotState>, Changed<ActivePieceVisuals>)>,
-    >,
+    wells: Query<(&SlotState, &SlotVisuals), Or<(Changed<SlotState>, Changed<SlotVisuals>)>>,
     mut q_xform: Query<&mut Transform>,
     assets: Res<BoardAssets>,
 ) -> Result {
-    for (state, active_piece) in &wells {
-        let mut active_piece_commands = commands.entity(active_piece.0);
+    for (state, slot_visuals) in &wells {
+        let mut active_piece_commands = commands.entity(slot_visuals.active);
         active_piece_commands.despawn_children();
         let SlotState::ActivePiece { piece } = state else {
             continue;
         };
-        let mut active_piece_xform = q_xform.get_mut(active_piece.0)?;
+        let mut active_piece_xform = q_xform.get_mut(slot_visuals.active)?;
 
         let fade = Color::linear_rgba(0., 0., 0., 0.8 * (1. - piece.ticks_to_lock as f32 / 30.));
 
@@ -375,10 +376,10 @@ fn draw_active_piece(
 }
 
 fn draw_hud(
-    levels: Query<(&Level, &WellHud), Or<(Changed<Level>, Changed<WellHud>)>>,
+    levels: Query<(&Level, &WellVisuals), Or<(Changed<Level>, Changed<WellVisuals>)>>,
     mut spans: Query<(&mut TextSpan, &mut HudTextSize)>,
 ) -> Result {
-    for (level, hud) in &levels {
+    for (level, well_visuals) in &levels {
         let gravity = level_to_gravity(level.0);
         let (amount, unit, unit_size) = if gravity >= 256 {
             (gravity / 256, "G", 32.)
@@ -387,16 +388,19 @@ fn draw_hud(
         };
 
         for (entity, text) in [
-            (hud.gravity, amount.to_string()),
-            (hud.gravity_unit, unit.to_string()),
-            (hud.level, level.0.to_string()),
-            (hud.next_level, format!(" /{}", (level.0 / 100 + 1) * 100)),
+            (well_visuals.hud.gravity, amount.to_string()),
+            (well_visuals.hud.gravity_unit, unit.to_string()),
+            (well_visuals.hud.level, level.0.to_string()),
+            (
+                well_visuals.hud.next_level,
+                format!(" /{}", (level.0 / 100 + 1) * 100),
+            ),
         ] {
             if let Ok((mut span, _)) = spans.get_mut(entity) {
                 span.0 = text;
             }
         }
-        if let Ok((_, mut size)) = spans.get_mut(hud.gravity_unit) {
+        if let Ok((_, mut size)) = spans.get_mut(well_visuals.hud.gravity_unit) {
             size.0 = unit_size;
         }
     }
@@ -413,11 +417,11 @@ fn size_hud_text(tile_size: Res<TileSize>, mut fonts: Query<(Ref<HudTextSize>, &
 
 fn draw_well_tiles(
     mut commands: Commands,
-    wells: Query<(&Well, &WellTilesVisuals)>,
+    wells: Query<(&Well, &WellVisuals), Or<(Changed<Well>, Changed<WellVisuals>)>>,
     assets: Res<BoardAssets>,
 ) {
-    for (well, tiles) in &wells {
-        let mut tiles_commands = commands.entity(tiles.0);
+    for (well, well_visuals) in &wells {
+        let mut tiles_commands = commands.entity(well_visuals.tiles);
         tiles_commands.despawn_children().with_children(|parent| {
             for (i, row) in well.blocks.iter().enumerate() {
                 for (j, tile) in row.iter().enumerate() {

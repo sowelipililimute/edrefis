@@ -20,6 +20,7 @@ fn spawn_background(mut commands: Commands, backgrounds: Res<Backgrounds>) {
         Background,
         Sprite::from_image(backgrounds.0[0].clone()),
         Transform::from_xyz(0., 0., layer::BACKGROUND),
+        DespawnOnExit(ClientState::InGame),
     ));
 }
 
