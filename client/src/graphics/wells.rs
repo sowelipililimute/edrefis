@@ -2,6 +2,7 @@ use bevy::{prelude::*, sprite::Anchor, window::PrimaryWindow};
 use logic::{
     field::{ActivePieceState, FieldSlot, FieldSlotOf, Level, NextPiece, level_to_gravity},
     piece::Piece,
+    profile::{Profile, SlotPlayer},
     well::{Block, BlockDirections, Well},
 };
 
@@ -19,7 +20,9 @@ pub fn plugin(app: &mut App) {
                 draw_well_tiles,
                 draw_next_piece,
                 draw_active_piece,
-                (draw_hud, size_hud_text).chain().after(spawn_fields),
+                (draw_hud, draw_player_names, size_hud_text)
+                    .chain()
+                    .after(spawn_pieces),
             ),
         );
 }
@@ -44,8 +47,14 @@ pub struct WellHud {
     next_level: Entity,
 }
 
+#[derive(Component, Clone, Debug)]
+pub struct PlayerNameVisuals(Entity);
+
 #[derive(Component)]
 struct HudTextSize(f32);
+
+const NAME_TEXT_SIZE: f32 = 24.;
+const NAME_MAX_TILES: f32 = 6.5;
 
 fn at<T, R: AsRef<[T]>>(rows: &[R], x: i32, y: i32) -> Option<&T> {
     let row = rows.get(usize::try_from(y).ok()?)?;
@@ -89,16 +98,21 @@ fn spawn_layer(commands: &mut Commands, parent: Entity, origin: Vec2, layer: f32
 
 fn spawn_pieces(
     mut commands: Commands,
-    q_added_pieces: Query<(Entity, &FieldSlotOf, &FieldSlot), Added<ActivePieceState>>,
+    q_added_pieces: Query<
+        (Entity, &FieldSlotOf, &FieldSlot, Has<SlotPlayer>),
+        Added<ActivePieceState>,
+    >,
     q_well: Query<(Entity, &Well, &WellRootVisuals)>,
     assets: Res<BoardAssets>,
+    tile_size: Res<TileSize>,
 ) -> Result {
-    for (piece, slot_of, slot) in &q_added_pieces {
+    for (piece, slot_of, slot, has_player) in &q_added_pieces {
         let (well_uid, well, well_root) = q_well.get(slot_of.0)?;
         let frame_size = Vec2::new(well.cols() as f32 + 2., well.visible_rows() as f32 + 2.);
+        let name_height = if has_player { 1. } else { 0. };
         let next_origin = Vec2::new(
             slot.piece_spawn_x as f32 - frame_size.x / 2. + 1.,
-            frame_size.y / -2. - 5.,
+            frame_size.y / -2. - 5. + name_height,
         );
         let next_panel = Vec2::new(8., 3.);
 
@@ -122,9 +136,54 @@ fn spawn_pieces(
             ActivePieceVisuals(active_piece),
             NextPieceVisuals(next_piece),
         ));
+
+        if has_player {
+            let name = commands
+                .spawn((
+                    ChildOf(well_uid),
+                    Transform {
+                        translation: tile_position(
+                            Vec2::new(next_origin.x + 2., next_origin.y - 0.25),
+                            layer::HUD,
+                        ),
+                        scale: Vec2::splat(tile_size.0.max(1.).recip()).extend(1.),
+                        ..default()
+                    },
+                    Text2d::default(),
+                    TextFont {
+                        font: (&assets.medium).into(),
+                        ..default()
+                    },
+                    TextColor(Color::WHITE),
+                    HudTextSize(NAME_TEXT_SIZE),
+                    Anchor::CENTER,
+                ))
+                .id();
+            commands.entity(piece).insert(PlayerNameVisuals(name));
+        }
     }
 
     Ok(())
+}
+
+fn draw_player_names(
+    slots: Query<(&SlotPlayer, &PlayerNameVisuals)>,
+    profiles: Query<&Profile>,
+    mut labels: Query<(&mut Text2d, &mut HudTextSize)>,
+) {
+    for (player, name) in &slots {
+        let Ok(profile) = profiles.get(player.0) else {
+            continue;
+        };
+        let Ok((mut text, mut size)) = labels.get_mut(name.0) else {
+            continue;
+        };
+        if text.0 != profile.username {
+            let estimated_ems = profile.username.chars().count() as f32 * 0.65;
+            size.0 = (NAME_MAX_TILES * TEXT_TILE_PX / estimated_ems).min(NAME_TEXT_SIZE);
+            text.0 = profile.username.clone();
+        }
+    }
 }
 
 fn spawn_fields(
