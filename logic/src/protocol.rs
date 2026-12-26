@@ -4,9 +4,8 @@ use bevy::prelude::*;
 use lightyear::prelude::{input::native::InputPlugin, *};
 
 use crate::{
-    field::{GameState, Level},
+    field::{ActivePieceState, FieldSlotOf, FieldSlots, GameState, Level, NextPiece},
     input::{FrameInputs, InputState},
-    piece::Piece,
     randomizer::Randomizer,
     well::Well,
 };
@@ -22,7 +21,10 @@ impl Plugin for ProtocolPlugin {
         app.add_plugins(InputPlugin::<FrameInputs>::default());
 
         app.component::<Well>().replicate().predict();
-        app.component::<Piece>().replicate().predict();
+        app.component::<FieldSlotOf>().replicate();
+        app.component::<FieldSlots>().replicate();
+        app.component::<ActivePieceState>().replicate().predict();
+        app.component::<NextPiece>().replicate().predict();
         app.component::<Level>().replicate().predict();
         app.component::<GameState>().replicate().predict();
         app.component::<Randomizer>().replicate().predict();

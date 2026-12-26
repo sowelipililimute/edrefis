@@ -13,20 +13,32 @@ use crate::{
     well::Well,
 };
 
+#[derive(Component, Serialize, Deserialize)]
+#[relationship(relationship_target = FieldSlots)]
+pub struct FieldSlotOf(pub Entity);
+
+#[derive(Component, Serialize, Deserialize)]
+#[relationship_target(relationship = FieldSlotOf, linked_spawn)]
+pub struct FieldSlots(Vec<Entity>);
+
 #[derive(Copy, Clone, Eq, PartialEq, Hash, Component, Serialize, Deserialize, Debug)]
 pub struct Level(pub u32);
 
 #[derive(Debug, Clone, Component, Serialize, Deserialize, PartialEq, Eq)]
+pub enum ActivePieceState {
+    ActivePiece { piece: Piece },
+    Delay { ticks_remaining: i32 },
+}
+
+#[derive(Debug, Clone, Component, Serialize, Deserialize, PartialEq, Eq)]
+pub struct NextPiece(Piece);
+
+#[derive(Debug, Clone, Component, Serialize, Deserialize, PartialEq, Eq)]
 pub enum GameState {
-    ActivePiece {
-        piece: Piece,
-    },
+    Idle,
     ClearDelay {
         ticks_remaining: i32,
         rows_to_lower: Vec<i32>,
-    },
-    PlaceDelay {
-        ticks_remaining: i32,
     },
     GameOver {
         ticks_remaining: i32,
@@ -102,67 +114,108 @@ pub fn field_bundle(seed: u32) -> impl Bundle {
 
     (
         Well::new(),
-        randomizer.next_piece(),
         Level(0u32),
-        GameState::ActivePiece {
-            piece: randomizer.next_piece(),
-        },
-        randomizer,
-        InputState::default(),
-        ActionState::<FrameInputs>::default(),
+        related!(
+            FieldSlots[(
+                ActivePieceState::ActivePiece {
+                    piece: randomizer.next_piece(),
+                },
+                NextPiece(randomizer.next_piece()),
+                randomizer,
+                InputState::default(),
+                ActionState::<FrameInputs>::default(),
+            )]
+        ),
     )
 }
 
 pub fn field_system(
-    q_field: Query<(
-        Entity,
-        &mut Well,
-        &mut Piece,
-        &mut Level,
-        &mut GameState,
+    q_field: Query<(&FieldSlots, &mut Well, &mut Level, &mut GameState)>,
+    mut q_field_slots: Query<(
+        &mut ActivePieceState,
         &mut Randomizer,
         &mut InputState,
+        &mut NextPiece,
         &ActionState<FrameInputs>,
     )>,
 ) {
-    for (_uid, mut well, mut next, mut level, mut state, mut randomizer, mut inputs, held) in
-        q_field
-    {
-        inputs.tick(held.0);
+    for (slots, mut well, mut level, mut well_state) in q_field {
+        let mut iter = q_field_slots.iter_many_mut(&slots.0).matched();
+        while let Some((mut piece_state, mut randomizer, mut inputs, mut next, held)) =
+            iter.fetch_next()
+        {
+            inputs.tick(held.0);
 
-        if inputs.just_pressed(Input::DebugLevel) {
-            level.0 += 50;
-        }
+            if inputs.just_pressed(Input::DebugLevel) {
+                level.0 += 50;
+            }
 
-        match *state {
-            GameState::ActivePiece { ref mut piece } => {
-                piece.do_sonic(&well, &*inputs);
-                piece.do_rotate(&well, &*inputs);
-                piece.do_horizontal(&well, &*inputs);
-                piece.do_gravity(&well, &*inputs, level_to_gravity(level.0), true);
+            match *piece_state {
+                ActivePieceState::ActivePiece { ref mut piece } => {
+                    piece.do_sonic(&well, &*inputs);
+                    piece.do_rotate(&well, &*inputs);
+                    piece.do_horizontal(&well, &*inputs);
+                    piece.do_gravity(&well, &*inputs, level_to_gravity(level.0), true);
 
-                if piece.should_lock(&well, &*inputs) {
-                    piece.lock_to(&mut well);
-                    // sounds.lock();
-                    let cleared_rows = well.do_clear();
-                    if cleared_rows.len() > 0 {
-                        // sounds.line_clear();
-                        level.0 += cleared_rows.len() as u32;
+                    if piece.should_lock(&well, &*inputs) {
+                        piece.lock_to(&mut well);
+                        // sounds.lock();
+                        let cleared_rows = well.do_clear();
+                        if cleared_rows.len() > 0 {
+                            // sounds.line_clear();
+                            level.0 += cleared_rows.len() as u32;
 
-                        let ticks_of_line_clear = 41;
-                        let rows_to_lower = cleared_rows.iter().map(|x| x.0).collect::<Vec<i32>>();
+                            let ticks_of_line_clear = 41;
+                            let rows_to_lower =
+                                cleared_rows.iter().map(|x| x.0).collect::<Vec<i32>>();
 
-                        *state = GameState::ClearDelay {
-                            ticks_remaining: ticks_of_line_clear,
-                            rows_to_lower,
-                        };
-                    } else {
-                        *state = GameState::PlaceDelay {
-                            ticks_remaining: 30,
-                        };
+                            *well_state = GameState::ClearDelay {
+                                ticks_remaining: ticks_of_line_clear,
+                                rows_to_lower,
+                            };
+                            *piece_state = ActivePieceState::Delay {
+                                ticks_remaining: ticks_of_line_clear + 30,
+                            };
+                        } else {
+                            *piece_state = ActivePieceState::Delay {
+                                ticks_remaining: 30,
+                            };
+                        }
+                    }
+                }
+                ActivePieceState::Delay {
+                    ref mut ticks_remaining,
+                } => {
+                    *ticks_remaining -= 1;
+
+                    if *ticks_remaining == 0 {
+                        if inputs.pressed(Input::CW) || inputs.pressed(Input::CW2) {
+                            next.0.rotation = next.0.rotation.cw();
+                        } else if inputs.pressed(Input::CCW) || inputs.pressed(Input::CCW2) {
+                            next.0.rotation = next.0.rotation.ccw();
+                        }
+
+                        if level.0 % 100 != 99 {
+                            level.0 += 1;
+                        }
+                        if next.0.collides_with(&well, 0, 0, next.0.rotation) {
+                            *well_state = GameState::GameOver {
+                                ticks_remaining: 60 * 5,
+                            };
+                        } else {
+                            next.0
+                                .do_gravity(&well, &*inputs, level_to_gravity(level.0), false);
+                            *piece_state = ActivePieceState::ActivePiece { piece: next.0 };
+                            *next = NextPiece(randomizer.next_piece());
+                            // sounds.block_spawn(next.color);
+                        }
                     }
                 }
             }
+        }
+
+        match *well_state {
+            GameState::Idle => {}
             GameState::ClearDelay {
                 ref mut ticks_remaining,
                 ref mut rows_to_lower,
@@ -171,35 +224,7 @@ pub fn field_system(
 
                 if *ticks_remaining == 0 {
                     well.commit_clear(rows_to_lower);
-                    *state = GameState::PlaceDelay {
-                        ticks_remaining: 30,
-                    };
-                }
-            }
-            GameState::PlaceDelay {
-                ref mut ticks_remaining,
-            } => {
-                *ticks_remaining -= 1;
-                if *ticks_remaining == 0 {
-                    if inputs.pressed(Input::CW) || inputs.pressed(Input::CW2) {
-                        next.rotation = next.rotation.cw();
-                    } else if inputs.pressed(Input::CCW) || inputs.pressed(Input::CCW2) {
-                        next.rotation = next.rotation.ccw();
-                    }
-
-                    if level.0 % 100 != 99 {
-                        level.0 += 1;
-                    }
-                    if next.collides_with(&well, 0, 0, next.rotation) {
-                        *state = GameState::GameOver {
-                            ticks_remaining: 60 * 5,
-                        };
-                    } else {
-                        next.do_gravity(&well, &*inputs, level_to_gravity(level.0), false);
-                        *state = GameState::ActivePiece { piece: *next };
-                        *next = randomizer.next_piece();
-                        // sounds.block_spawn(next.color);
-                    }
+                    *well_state = GameState::Idle;
                 }
             }
             GameState::GameOver {
@@ -208,14 +233,20 @@ pub fn field_system(
                 *ticks_remaining -= 1;
 
                 if *ticks_remaining == 0 {
-                    let mut new_randomizer = randomizer.restarted();
-                    *well = Well::new();
-                    *next = new_randomizer.next_piece();
-                    *state = GameState::ActivePiece {
-                        piece: new_randomizer.next_piece(),
-                    };
-                    *randomizer = new_randomizer;
-                    level.0 = 0;
+                    let mut iter = q_field_slots.iter_many_mut(&slots.0).matched();
+                    while let Some((mut piece_state, mut randomizer, _, mut next, _)) =
+                        iter.fetch_next()
+                    {
+                        let mut new_randomizer = randomizer.restarted();
+                        *well = Well::new();
+                        *next = NextPiece(new_randomizer.next_piece());
+                        *piece_state = ActivePieceState::ActivePiece {
+                            piece: new_randomizer.next_piece(),
+                        };
+                        *randomizer = new_randomizer;
+                        level.0 = 0;
+                    }
+                    *well_state = GameState::Idle {};
                 }
             }
         }

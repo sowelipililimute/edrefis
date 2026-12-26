@@ -85,7 +85,7 @@ impl Rotation {
     }
 }
 
-#[derive(Copy, Clone, Debug, Serialize, Deserialize, Component, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct Piece {
     pub rotation: Rotation,
     pub rotations: Rotations,
