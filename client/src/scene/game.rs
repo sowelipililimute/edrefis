@@ -1,5 +1,5 @@
 use bevy::prelude::*;
-use logic::field::field_bundle;
+use logic::field::{FieldSlotOf, field_bundle, field_slot_bundle};
 
 use lightyear::prelude::{client::*, *};
 
@@ -23,11 +23,9 @@ pub fn plugin(app: &mut App) {
 }
 
 fn on_singleplayer(mut commands: Commands) {
-    commands.spawn((
-        field_bundle(4),
-        Controlled,
-        DespawnOnExit(NetworkState::Singleplayer),
-    ));
+    commands
+        .spawn((field_bundle(), DespawnOnExit(NetworkState::Singleplayer)))
+        .with_related::<FieldSlotOf>((field_slot_bundle(4), Controlled));
 }
 
 fn on_multiplayer(mut commands: Commands) {

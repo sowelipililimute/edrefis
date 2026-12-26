@@ -23,6 +23,7 @@ fn main() {
     });
 
     let mut app: App = App::new();
+    app.insert_resource(Time::<Fixed>::from_duration(tick_duration()));
     app.add_plugins(DefaultPlugins.set(WindowPlugin {
         primary_window: app_window,
         ..default()

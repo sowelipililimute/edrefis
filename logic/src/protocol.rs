@@ -11,7 +11,7 @@ use crate::{
 };
 
 pub fn tick_duration() -> Duration {
-    Duration::from_secs_f64(1.0 / 60.0)
+    Duration::from_secs_f64(1.0 / 61.68)
 }
 
 pub struct ProtocolPlugin;

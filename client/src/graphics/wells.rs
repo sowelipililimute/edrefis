@@ -1,6 +1,6 @@
 use bevy::{prelude::*, sprite::Anchor, window::PrimaryWindow};
 use logic::{
-    field::{GameState, Level, level_to_gravity},
+    field::{ActivePieceState, FieldSlotOf, Level, NextPiece, level_to_gravity},
     piece::Piece,
     well::{Block, BlockDirections, Well},
 };
@@ -12,7 +12,7 @@ use crate::graphics::{
 };
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Update, (spawn_fields, fit_to_window).chain())
+    app.add_systems(Update, (spawn_fields, spawn_pieces, fit_to_window).chain())
         .add_systems(
             Update,
             (
@@ -25,13 +25,16 @@ pub fn plugin(app: &mut App) {
 }
 
 #[derive(Component, Clone, Debug)]
-pub struct WellTiles(Entity);
+pub struct WellTilesVisuals(Entity);
 
 #[derive(Component, Clone, Debug)]
-pub struct WellActivePiece(Entity);
+pub struct WellRootVisuals(Entity);
 
 #[derive(Component, Clone, Debug)]
-pub struct WellNextPiece(Entity);
+pub struct ActivePieceVisuals(Entity);
+
+#[derive(Component, Clone, Debug)]
+pub struct NextPieceVisuals(Entity);
 
 #[derive(Component, Clone, Debug)]
 pub struct WellHud {
@@ -84,6 +87,43 @@ fn spawn_layer(commands: &mut Commands, parent: Entity, origin: Vec2, layer: f32
         .id()
 }
 
+fn spawn_pieces(
+    mut commands: Commands,
+    q_added_pieces: Query<(Entity, &FieldSlotOf), Added<ActivePieceState>>,
+    q_well: Query<(Entity, &Well, &WellRootVisuals)>,
+    assets: Res<BoardAssets>,
+) -> Result {
+    for (piece, slot_of) in &q_added_pieces {
+        let (well_uid, well, well_root) = q_well.get(slot_of.0)?;
+        let frame_size = Vec2::new(well.cols() as f32 + 2., well.visible_rows() as f32 + 2.);
+        let next_origin = Vec2::new(-2., frame_size.y / -2. - 5.);
+        let next_panel = Vec2::new(frame_size.x, 3.);
+
+        let active_piece = spawn_layer(&mut commands, well_root.0, Vec2::ZERO, 0.);
+        let next_piece = spawn_layer(&mut commands, well_uid, next_origin, layer::NEXT_PIECE);
+
+        commands.spawn((
+            ChildOf(well_uid),
+            placed(
+                Sprite {
+                    color: WELL_BACKGROUND,
+                    custom_size: Some(next_panel),
+                    ..Sprite::from_image(assets.next_gradient.clone())
+                },
+                Vec2::new(next_panel.x / -2., next_origin.y + 0.5),
+                layer::WELL_BACKGROUND,
+            ),
+        ));
+
+        commands.entity(piece).insert((
+            ActivePieceVisuals(active_piece),
+            NextPieceVisuals(next_piece),
+        ));
+    }
+
+    Ok(())
+}
+
 fn spawn_fields(
     mut commands: Commands,
     added_fields: Query<(Entity, &Well), Added<Well>>,
@@ -95,8 +135,6 @@ fn spawn_fields(
             well.visible_rows() as f32 / -2. - 1.,
         );
         let frame_size = Vec2::new(well.cols() as f32 + 2., well.visible_rows() as f32 + 2.);
-        let next_origin = Vec2::new(-2., frame_size.y / -2. - 5.);
-        let next_panel = Vec2::new(frame_size.x, 3.);
         let hud_origin = Vec2::new(
             frame_size.x / 2. + 1.,
             frame_size.y / -2. + HUD_PANEL.y / 2.,
@@ -141,21 +179,7 @@ fn spawn_fields(
                 layer::WELL_BACKGROUND,
             ),
         ));
-        commands.spawn((
-            ChildOf(field),
-            placed(
-                Sprite {
-                    color: WELL_BACKGROUND,
-                    custom_size: Some(next_panel),
-                    ..Sprite::from_image(assets.next_gradient.clone())
-                },
-                Vec2::new(next_panel.x / -2., next_origin.y + 0.5),
-                layer::WELL_BACKGROUND,
-            ),
-        ));
         let tiles = spawn_layer(&mut commands, well_root, Vec2::ZERO, 0.);
-        let active_piece = spawn_layer(&mut commands, well_root, Vec2::ZERO, 0.);
-        let next_piece = spawn_layer(&mut commands, field, next_origin, layer::NEXT_PIECE);
 
         let text_style = |font: &Handle<Font>, size: f32, color: Color| {
             (
@@ -195,9 +219,8 @@ fn spawn_fields(
         field_commands.insert((
             Transform::default(),
             Visibility::default(),
-            WellTiles(tiles),
-            WellActivePiece(active_piece),
-            WellNextPiece(next_piece),
+            WellTilesVisuals(tiles),
+            WellRootVisuals(well_root),
             WellHud {
                 gravity,
                 gravity_unit,
@@ -238,7 +261,10 @@ fn piece_cells(piece: &Piece) -> impl Iterator<Item = (Vec2, usize)> {
 
 fn draw_next_piece(
     mut commands: Commands,
-    wells: Query<(&Piece, &WellNextPiece), Or<(Changed<Piece>, Changed<WellNextPiece>)>>,
+    wells: Query<
+        (&NextPiece, &NextPieceVisuals),
+        Or<(Changed<NextPiece>, Changed<NextPieceVisuals>)>,
+    >,
     assets: Res<BoardAssets>,
 ) {
     for (next, next_piece) in &wells {
@@ -246,7 +272,7 @@ fn draw_next_piece(
         next_piece_commands
             .despawn_children()
             .with_children(|parent| {
-                for (offset, index) in piece_cells(&next) {
+                for (offset, index) in piece_cells(&next.0) {
                     parent.spawn((placed(assets.sprite(index), offset, 0.),));
                 }
             });
@@ -256,8 +282,8 @@ fn draw_next_piece(
 fn draw_active_piece(
     mut commands: Commands,
     wells: Query<
-        (&GameState, &WellActivePiece),
-        Or<(Changed<GameState>, Changed<WellActivePiece>)>,
+        (&ActivePieceState, &ActivePieceVisuals),
+        Or<(Changed<ActivePieceState>, Changed<ActivePieceVisuals>)>,
     >,
     mut q_xform: Query<&mut Transform>,
     assets: Res<BoardAssets>,
@@ -265,7 +291,7 @@ fn draw_active_piece(
     for (state, active_piece) in &wells {
         let mut active_piece_commands = commands.entity(active_piece.0);
         active_piece_commands.despawn_children();
-        let GameState::ActivePiece { piece } = state else {
+        let ActivePieceState::ActivePiece { piece } = state else {
             continue;
         };
         let mut active_piece_xform = q_xform.get_mut(active_piece.0)?;
@@ -328,7 +354,7 @@ fn size_hud_text(tile_size: Res<TileSize>, mut fonts: Query<(Ref<HudTextSize>, &
 
 fn draw_well_tiles(
     mut commands: Commands,
-    wells: Query<(&Well, &WellTiles)>,
+    wells: Query<(&Well, &WellTilesVisuals)>,
     assets: Res<BoardAssets>,
 ) {
     for (well, tiles) in &wells {

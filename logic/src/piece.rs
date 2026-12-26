@@ -4,7 +4,6 @@
 
 use std::cmp::max;
 
-use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::input::{Input, InputState};

@@ -31,7 +31,7 @@ pub enum ActivePieceState {
 }
 
 #[derive(Debug, Clone, Component, Serialize, Deserialize, PartialEq, Eq)]
-pub struct NextPiece(Piece);
+pub struct NextPiece(pub Piece);
 
 #[derive(Debug, Clone, Component, Serialize, Deserialize, PartialEq, Eq)]
 pub enum GameState {
@@ -109,23 +109,26 @@ pub fn level_to_gravity(level: u32) -> i32 {
     }
 }
 
-pub fn field_bundle(seed: u32) -> impl Bundle {
-    let mut randomizer = Randomizer::new(seed);
-
+pub fn field_bundle() -> impl Bundle {
     (
         Well::new(),
         Level(0u32),
-        related!(
-            FieldSlots[(
-                ActivePieceState::ActivePiece {
-                    piece: randomizer.next_piece(),
-                },
-                NextPiece(randomizer.next_piece()),
-                randomizer,
-                InputState::default(),
-                ActionState::<FrameInputs>::default(),
-            )]
-        ),
+        GameState::Idle {},
+        FieldSlots(vec![]),
+    )
+}
+
+pub fn field_slot_bundle(seed: u32) -> impl Bundle {
+    let mut randomizer = Randomizer::new(seed);
+
+    (
+        ActivePieceState::ActivePiece {
+            piece: randomizer.next_piece(),
+        },
+        NextPiece(randomizer.next_piece()),
+        randomizer,
+        InputState::default(),
+        ActionState::<FrameInputs>::default(),
     )
 }
 

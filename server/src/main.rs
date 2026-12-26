@@ -8,7 +8,7 @@ use bevy::{app::ScheduleRunnerPlugin, log::LogPlugin, prelude::*, state::app::St
 use lightyear::prelude::{server::*, *};
 use lightyear::websocket::prelude::endpoint::ServerConfig;
 use logic::{
-    field::{field_bundle, field_system},
+    field::{FieldSlotOf, field_bundle, field_slot_bundle, field_system},
     protocol::{ProtocolPlugin, tick_duration},
 };
 
@@ -138,13 +138,19 @@ fn spawn_player(
         return;
     };
     info!("{:?} joined", id.0);
-    commands.spawn((
-        field_bundle(seed.0),
-        Replicate::to_clients(NetworkTarget::All),
-        PredictionTarget::to_clients(NetworkTarget::Single(id.0)),
-        ControlledBy {
-            owner: client.entity,
-            lifetime: Lifetime::SessionBased,
-        },
-    ));
+    commands
+        .spawn((
+            field_bundle(),
+            Replicate::to_clients(NetworkTarget::All),
+            PredictionTarget::to_clients(NetworkTarget::Single(id.0)),
+        ))
+        .with_related::<FieldSlotOf>((
+            field_slot_bundle(seed.0),
+            Replicate::to_clients(NetworkTarget::All),
+            PredictionTarget::to_clients(NetworkTarget::Single(id.0)),
+            ControlledBy {
+                owner: client.entity,
+                lifetime: Lifetime::SessionBased,
+            },
+        ));
 }
