@@ -1,6 +1,6 @@
 use bevy::{prelude::*, sprite::Anchor, window::PrimaryWindow};
 use logic::{
-    field::{ActivePieceState, FieldSlot, FieldSlotOf, Level, NextPiece, level_to_gravity},
+    field::{FieldSlot, FieldSlotOf, Level, NextPiece, SlotState, level_to_gravity},
     piece::Piece,
     profile::{Profile, SlotPlayer},
     well::{Block, BlockDirections, Well},
@@ -98,10 +98,7 @@ fn spawn_layer(commands: &mut Commands, parent: Entity, origin: Vec2, layer: f32
 
 fn spawn_pieces(
     mut commands: Commands,
-    q_added_pieces: Query<
-        (Entity, &FieldSlotOf, &FieldSlot, Has<SlotPlayer>),
-        Added<ActivePieceState>,
-    >,
+    q_added_pieces: Query<(Entity, &FieldSlotOf, &FieldSlot, Has<SlotPlayer>), Added<SlotState>>,
     q_well: Query<(Entity, &Well, &WellRootVisuals)>,
     assets: Res<BoardAssets>,
     tile_size: Res<TileSize>,
@@ -344,8 +341,8 @@ fn draw_next_piece(
 fn draw_active_piece(
     mut commands: Commands,
     wells: Query<
-        (&ActivePieceState, &ActivePieceVisuals),
-        Or<(Changed<ActivePieceState>, Changed<ActivePieceVisuals>)>,
+        (&SlotState, &ActivePieceVisuals),
+        Or<(Changed<SlotState>, Changed<ActivePieceVisuals>)>,
     >,
     mut q_xform: Query<&mut Transform>,
     assets: Res<BoardAssets>,
@@ -353,7 +350,7 @@ fn draw_active_piece(
     for (state, active_piece) in &wells {
         let mut active_piece_commands = commands.entity(active_piece.0);
         active_piece_commands.despawn_children();
-        let ActivePieceState::ActivePiece { piece } = state else {
+        let SlotState::ActivePiece { piece } = state else {
             continue;
         };
         let mut active_piece_xform = q_xform.get_mut(active_piece.0)?;
