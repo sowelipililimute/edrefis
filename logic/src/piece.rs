@@ -8,7 +8,7 @@ use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::input::{Input, InputState};
-use crate::well::{Block, BlockDirections, Tile, Well, WELL_COLS, WELL_ROWS};
+use crate::well::{Block, BlockDirections, Tile, Well};
 
 #[derive(Copy, Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub enum Rotation {
@@ -232,7 +232,9 @@ impl Piece {
                 let x_index = self.x + x_offset + ci as i32;
 
                 if *col
-                    && (y_index >= WELL_ROWS as i32 || x_index >= WELL_COLS as i32 || x_index < 0)
+                    && (y_index >= well.rows() as i32
+                        || x_index >= well.cols() as i32
+                        || x_index < 0)
                 {
                     return true;
                 } else if y_index < 0 {

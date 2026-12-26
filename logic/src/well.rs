@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
+use std::mem::replace;
+
 use bevy::prelude::*;
 use serde::{Deserialize, Serialize};
 
@@ -77,26 +79,35 @@ pub struct Tile {
     pub directions: BlockDirections,
 }
 
-pub const WELL_COLS: usize = 10;
-pub const WELL_ROWS: usize = 21;
-
 #[derive(Serialize, Deserialize, Clone, Debug, Component, PartialEq, Eq)]
 pub struct Well {
-    pub blocks: [[Option<Tile>; WELL_COLS]; WELL_ROWS],
+    pub blocks: Vec<Vec<Option<Tile>>>,
+    pub hidden_rows: usize,
 }
 
 impl Well {
     pub fn new() -> Well {
         Well {
-            blocks: [[None; WELL_COLS]; WELL_ROWS],
+            blocks: vec![vec![None; 10]; 21],
+            hidden_rows: 1,
         }
     }
-    pub fn do_clear(&mut self) -> Vec<(i32, [Option<Tile>; WELL_COLS])> {
+    pub fn cols(&self) -> usize {
+        self.blocks[0].len()
+    }
+    pub fn rows(&self) -> usize {
+        self.blocks.len()
+    }
+    pub fn visible_rows(&self) -> usize {
+        self.rows() - self.hidden_rows
+    }
+    pub fn do_clear(&mut self) -> Vec<(i32, Vec<Option<Tile>>)> {
         let mut cleared = vec![];
         for ri in 0..self.blocks.len() {
             if self.blocks[ri].iter().all(|b| b.is_some()) {
-                cleared.push((ri as i32, self.blocks[ri]));
-                self.blocks[ri] = [None; WELL_COLS];
+                let len = self.blocks[ri].len();
+                let old = replace(&mut self.blocks[ri], vec![None; len]);
+                cleared.push((ri as i32, old));
             }
         }
         cleared

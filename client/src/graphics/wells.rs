@@ -2,14 +2,13 @@ use bevy::{prelude::*, sprite::Anchor, window::PrimaryWindow};
 use logic::{
     field::{GameState, Level, level_to_gravity},
     piece::Piece,
-    well::{Block, BlockDirections, WELL_COLS, Well},
+    well::{Block, BlockDirections, Well},
 };
 
 use crate::graphics::scaling::TileSize;
 use crate::graphics::{
-    ATLAS_COLS, FRAME_SIZE, GRID_COLS, GRID_PITCH, HUD_ORIGIN, HUD_PANEL, NEXT_ORIGIN, NEXT_PANEL,
-    P, TEXT_DIM, TEXT_TILE_PX, TILE_OUTLINE, TILE_SHADOW, VISIBLE_ROWS, WELL_BACKGROUND,
-    WELL_ORIGIN, assets::BoardAssets, grid_size, layer,
+    ATLAS_COLS, GRID_COLS, GRID_PITCH, HUD_PANEL, P, TEXT_DIM, TEXT_TILE_PX, TILE_OUTLINE,
+    TILE_SHADOW, WELL_BACKGROUND, assets::BoardAssets, grid_size, layer,
 };
 
 pub fn plugin(app: &mut App) {
@@ -87,15 +86,29 @@ fn spawn_layer(commands: &mut Commands, parent: Entity, origin: Vec2, layer: f32
 
 fn spawn_fields(
     mut commands: Commands,
-    added_fields: Query<Entity, Added<Well>>,
+    added_fields: Query<(Entity, &Well), Added<Well>>,
     assets: Res<BoardAssets>,
 ) {
-    for field in &added_fields {
-        let well_root = spawn_layer(&mut commands, field, WELL_ORIGIN, 0.);
+    for (field, well) in &added_fields {
+        let origin = Vec2::new(
+            well.cols() as f32 / -2.,
+            well.visible_rows() as f32 / -2. - 1.,
+        );
+        let frame_size = Vec2::new(well.cols() as f32 + 2., well.visible_rows() as f32 + 2.);
+        let next_origin = Vec2::new(-2., frame_size.y / -2. - 5.);
+        let next_panel = Vec2::new(frame_size.x, 3.);
+        let hud_origin = Vec2::new(
+            frame_size.x / 2. + 1.,
+            frame_size.y / -2. + HUD_PANEL.y / 2.,
+        );
+        let well_root = spawn_layer(&mut commands, field, origin, 0.);
         commands.spawn((
             ChildOf(well_root),
             placed(
-                Sprite::from_color(WELL_BACKGROUND, Vec2::new(WELL_COLS as f32, VISIBLE_ROWS)),
+                Sprite::from_color(
+                    WELL_BACKGROUND,
+                    Vec2::new(well.cols() as f32, well.visible_rows() as f32),
+                ),
                 Vec2::Y,
                 layer::WELL_BACKGROUND,
             ),
@@ -104,7 +117,7 @@ fn spawn_fields(
             ChildOf(field),
             placed(
                 Sprite {
-                    custom_size: Some(FRAME_SIZE),
+                    custom_size: Some(frame_size),
                     image_mode: SpriteImageMode::Sliced(TextureSlicer {
                         border: BorderRect::all(8.),
                         max_corner_scale: P,
@@ -112,7 +125,7 @@ fn spawn_fields(
                     }),
                     ..Sprite::from_image(assets.frame.clone())
                 },
-                FRAME_SIZE / -2.,
+                frame_size / -2.,
                 layer::FRAME,
             ),
         ));
@@ -124,7 +137,7 @@ fn spawn_fields(
                     custom_size: Some(HUD_PANEL),
                     ..Sprite::from_image(assets.hud_gradient.clone())
                 },
-                Vec2::new(FRAME_SIZE.x / 2., FRAME_SIZE.y / -2.),
+                Vec2::new(frame_size.x / 2., frame_size.y / -2.),
                 layer::WELL_BACKGROUND,
             ),
         ));
@@ -133,16 +146,16 @@ fn spawn_fields(
             placed(
                 Sprite {
                     color: WELL_BACKGROUND,
-                    custom_size: Some(NEXT_PANEL),
+                    custom_size: Some(next_panel),
                     ..Sprite::from_image(assets.next_gradient.clone())
                 },
-                Vec2::new(NEXT_PANEL.x / -2., NEXT_ORIGIN.y + 0.5),
+                Vec2::new(next_panel.x / -2., next_origin.y + 0.5),
                 layer::WELL_BACKGROUND,
             ),
         ));
         let tiles = spawn_layer(&mut commands, well_root, Vec2::ZERO, 0.);
         let active_piece = spawn_layer(&mut commands, well_root, Vec2::ZERO, 0.);
-        let next_piece = spawn_layer(&mut commands, field, NEXT_ORIGIN, layer::NEXT_PIECE);
+        let next_piece = spawn_layer(&mut commands, field, next_origin, layer::NEXT_PIECE);
 
         let text_style = |font: &Handle<Font>, size: f32, color: Color| {
             (
@@ -160,7 +173,7 @@ fn spawn_fields(
         let hud = commands
             .spawn((
                 ChildOf(field),
-                Transform::from_translation(tile_position(HUD_ORIGIN, layer::HUD)),
+                Transform::from_translation(tile_position(hud_origin, layer::HUD)),
                 Text2d::new("Gravity\n"),
                 label(),
                 Anchor::CENTER_LEFT,
