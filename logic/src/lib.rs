@@ -6,6 +6,7 @@ pub mod field;
 pub mod hooks;
 pub mod input;
 pub mod piece;
+pub mod profile;
 pub mod protocol;
 pub mod randomizer;
 pub mod well;

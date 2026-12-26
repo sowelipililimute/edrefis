@@ -1,11 +1,25 @@
-use crate::{scene::ui::button, state::NetworkState, ui::*};
-use bevy::prelude::*;
+use crate::{
+    scene::{
+        game::ProfileSettings,
+        ui::{button, text_scale},
+    },
+    state::NetworkState,
+    ui::*,
+};
+use bevy::{
+    input_focus::{AutoFocus, tab_navigation::TabIndex},
+    prelude::*,
+    text::{EditableText, TextCursorStyle, TextEditChange},
+    ui_widgets::TextInput,
+};
 
 use crate::state::ClientState;
 
 pub fn plugin(app: &mut App) {
     app.add_systems(OnEnter(ClientState::Title), setup)
-        .add_observer(update);
+        .add_observer(update)
+        .add_observer(on_username_input_init)
+        .add_observer(on_username_input_change);
 }
 
 #[derive(Event, Clone, Debug)]
@@ -15,6 +29,9 @@ enum Action {
     Settings,
     Exit,
 }
+
+#[derive(Component, Clone, Debug)]
+struct UsernameInput;
 
 fn update(
     event: On<Action>,
@@ -40,6 +57,31 @@ fn update(
     }
 }
 
+fn on_username_input_init(
+    event: On<Add<UsernameInput>>,
+    mut q_editable: Query<&mut EditableText>,
+    profile: Res<ProfileSettings>,
+) -> Result {
+    let mut editable = q_editable.get_mut(event.entity)?;
+    editable.editor.set_text(&profile.username);
+
+    Ok(())
+}
+
+fn on_username_input_change(
+    change: On<TextEditChange>,
+    inputs: Query<&EditableText, With<UsernameInput>>,
+    mut profile: ResMut<ProfileSettings>,
+) {
+    let Ok(input) = inputs.get(change.event_target()) else {
+        return;
+    };
+    let username = input.value().to_string();
+    if profile.username != username {
+        profile.username = username;
+    }
+}
+
 fn setup(mut commands: Commands) {
     commands.spawn((
         DespawnOnExit(ClientState::Title),
@@ -59,9 +101,36 @@ fn setup(mut commands: Commands) {
                 events::on_activate(Action::Singleplayer)
             ),
             (
-                button(),
-                text("start multiplayer game"),
-                events::on_activate(Action::Multiplayer)
+                row(),
+                spacing(4.),
+                children![
+                    (
+                        button(),
+                        text("start multiplayer game"),
+                        events::on_activate(Action::Multiplayer)
+                    ),
+                    (text("username:"), font::color(colors::SLATE_900),),
+                    (
+                        TextInput,
+                        EditableText {
+                            max_characters: Some(16),
+                            visible_width: Some(20.),
+                            allow_newlines: false,
+                            ..default()
+                        },
+                        UsernameInput,
+                        TextCursorStyle::default(),
+                        border::rounded(4.),
+                        border::color(colors::SLATE_500),
+                        border::width(1),
+                        background::color(colors::SLATE_100),
+                        border::shadow(colors::BLACK.with_alpha(0.05), (0., 1.), 0., 2.),
+                        font::color(colors::SLATE_900),
+                        font::size(text_scale(1)),
+                        AutoFocus,
+                        TabIndex(0),
+                    )
+                ]
             ),
             (
                 button(),

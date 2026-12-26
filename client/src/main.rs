@@ -13,6 +13,7 @@ use logic::{
 
 use crate::{
     input::{GameInputPlugin, KeyBindings},
+    scene::game::ProfileSettings,
     state::{ClientState, NetworkState, PauseState},
 };
 
@@ -35,6 +36,7 @@ fn main() {
         ProtocolPlugin,
     ))
     .register_type::<KeyBindings>()
+    .register_type::<ProfileSettings>()
     .add_plugins(SettingsPlugin::new("cc.blackquill.edrefis"))
     .add_plugins(GameInputPlugin)
     .init_state::<ClientState>()
@@ -45,6 +47,7 @@ fn main() {
     .add_plugins(scene::game::plugin)
     .add_plugins(scene::settings::plugin)
     .add_plugins(scene::menu::plugin)
+    .add_plugins(scene::lobby::plugin)
     .add_plugins(ui::plugin)
     .add_plugins(graphics::assets::plugin)
     .add_plugins(graphics::background::plugin)

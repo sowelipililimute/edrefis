@@ -6,6 +6,7 @@ use lightyear::prelude::{input::native::InputPlugin, *};
 use crate::{
     field::{ActivePieceState, FieldSlot, FieldSlotOf, GameState, Level, NextPiece},
     input::{FrameInputs, InputState},
+    profile::{EndGame, Profile, ProfileChannel, SlotPlayer, StartDoubles, StartSolo},
     randomizer::Randomizer,
     well::Well,
 };
@@ -37,5 +38,22 @@ impl Plugin for ProtocolPlugin {
         app.component::<Randomizer>().replicate().predict();
         app.component::<InputState>().replicate().predict();
         app.component::<FieldSlot>().replicate().predict();
+        app.component::<Profile>().replicate();
+        app.component::<SlotPlayer>().replicate();
+
+        app.add_channel::<ProfileChannel>(ChannelSettings {
+            mode: ChannelMode::OrderedReliable(ReliableSettings::default()),
+            ..default()
+        })
+        .add_direction(NetworkDirection::ClientToServer);
+        app.register_message::<Profile>()
+            .add_direction(NetworkDirection::ClientToServer);
+        app.register_message::<StartSolo>()
+            .add_direction(NetworkDirection::ClientToServer);
+        app.register_message::<StartDoubles>()
+            .add_direction(NetworkDirection::ClientToServer)
+            .add_map_entities();
+        app.register_message::<EndGame>()
+            .add_direction(NetworkDirection::ClientToServer);
     }
 }

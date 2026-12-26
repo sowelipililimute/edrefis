@@ -5,7 +5,12 @@ use crate::{
 };
 use bevy::prelude::*;
 use bevy_enhanced_input::prelude::*;
-use logic::input::Input;
+use lightyear::prelude::*;
+use logic::{
+    field::FieldSlot,
+    input::Input,
+    profile::{EndGame, Profile, ProfileChannel},
+};
 
 use crate::{
     state::{ClientState, PauseState},
@@ -23,16 +28,22 @@ pub fn plugin(app: &mut App) {
 pub enum Message {
     Resume,
     Exit,
+    EndGame,
 }
 
 pub fn action(
     on: On<Message>,
     mut pause_state: ResMut<NextState<PauseState>>,
     mut game_state: ResMut<NextState<ClientState>>,
+    client: Option<Single<&mut MessageSender<EndGame>>>,
 ) {
-    match on.event() {
-        Message::Resume => pause_state.set(PauseState::Running),
-        Message::Exit => game_state.set(ClientState::Title),
+    match (on.event(), client) {
+        (Message::Resume, _) => pause_state.set(PauseState::Running),
+        (Message::Exit, _) => game_state.set(ClientState::Title),
+        (Message::EndGame, Some(mut sender)) => {
+            sender.send::<ProfileChannel>(EndGame);
+        }
+        (Message::EndGame, None) => {}
     }
 }
 
@@ -54,25 +65,39 @@ fn on_fire_pause(_pause: On<Complete<Pause>>, mut pause_state: ResMut<NextState<
     pause_state.set_if_different(PauseState::Paused);
 }
 
-fn on_pause(mut commands: Commands) {
-    commands.spawn((
-        DespawnOnExit(PauseState::Paused),
-        column(),
-        spacing(4.),
-        padding(10.),
-        style(|node| {
-            node.width = Val::Vw(100.);
-            node.height = Val::Vh(100.);
-        }),
-        background::color(colors::BLACK.with_alpha(0.4)),
-        children![
-            (text("menu"), font::color(colors::WHITE)),
-            (
+fn on_pause(
+    mut commands: Commands,
+    me: Query<(), (With<Controlled>, With<Profile>)>,
+    my_slot: Query<(), (With<Controlled>, With<FieldSlot>)>,
+) {
+    let is_ongoing_multiplayer = !me.is_empty() && my_slot.is_empty();
+
+    commands
+        .spawn((
+            DespawnOnExit(PauseState::Paused),
+            column(),
+            spacing(4.),
+            padding(10.),
+            style(|node| {
+                node.width = Val::Vw(100.);
+                node.height = Val::Vh(100.);
+            }),
+            background::color(colors::BLACK.with_alpha(0.4)),
+        ))
+        .with_children(|parent| {
+            parent.spawn((text("menu"), font::color(colors::WHITE)));
+            parent.spawn((
                 button(),
                 text("resume"),
-                events::on_activate(Message::Resume)
-            ),
-            (button(), text("exit"), events::on_activate(Message::Exit)),
-        ],
-    ));
+                events::on_activate(Message::Resume),
+            ));
+            if is_ongoing_multiplayer {
+                parent.spawn((
+                    button(),
+                    text("end game"),
+                    events::on_activate(Message::EndGame),
+                ));
+            }
+            parent.spawn((button(), text("exit"), events::on_activate(Message::Exit)));
+        });
 }

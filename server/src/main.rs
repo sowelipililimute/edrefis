@@ -8,9 +8,9 @@ use bevy::{app::ScheduleRunnerPlugin, log::LogPlugin, prelude::*, state::app::St
 use lightyear::prelude::{server::*, *};
 use lightyear::websocket::prelude::endpoint::ServerConfig;
 use logic::{
-    field::{FieldSlot, FieldSlotOf, field_bundle, field_slot_bundle, field_system},
+    field::{FieldSlot, FieldSlotOf, FieldSlots, field_bundle, field_slot_bundle, field_system},
+    profile::{EndGame, Profile, SlotPlayer, StartSolo},
     protocol::{DEV_CERT_DIGEST_PATH, ProtocolPlugin, tick_duration},
-    well::Well,
 };
 
 #[derive(Resource)]
@@ -30,9 +30,11 @@ fn main() -> AppExit {
         .insert_resource(GameSeed(RandomState::new().hash_one(()) as u32))
         .add_systems(Startup, listen)
         .add_systems(FixedUpdate, field_system)
+        .add_systems(Update, spawn_players)
+        .add_systems(Update, start_solo)
+        .add_systems(Update, end_game)
         .add_observer(on_endpoint_closed)
         .add_observer(enable_replication)
-        .add_observer(spawn_player)
         .run()
 }
 
@@ -103,12 +105,6 @@ fn listen(mut commands: Commands, mut exit: MessageWriter<AppExit>) {
         error!("cannot start server: {err}");
         exit.write(AppExit::error());
     }
-
-    commands.spawn((
-        field_bundle(14, 21, 1),
-        Replicate::to_clients(NetworkTarget::All),
-        PredictionTarget::to_clients(NetworkTarget::All),
-    ));
 }
 
 fn on_endpoint_closed(
@@ -138,25 +134,125 @@ fn enable_replication(
     peer.insert(ReplicationSender);
 }
 
-fn spawn_player(
-    client: On<Add<Connected>>,
-    clients: Query<&RemoteId, With<ClientOf>>,
-    slots: Query<Entity, With<FieldSlot>>,
-    field: Single<Entity, With<Well>>,
+#[derive(Component)]
+struct LobbyPlayer(Entity);
+
+fn start_solo(
+    mut clients: Query<(
+        Entity,
+        &RemoteId,
+        &LobbyPlayer,
+        &mut MessageReceiver<StartSolo>,
+    )>,
+    slots: Query<&ControlledBy, With<FieldSlot>>,
+    mut commands: Commands,
     seed: Res<GameSeed>,
+) {
+    for (uid, client, player, mut receiver) in &mut clients {
+        let already_playing = slots.iter().any(|slot| slot.owner == uid);
+        if receiver.receive().last().is_none() || already_playing {
+            continue;
+        }
+
+        commands
+            .spawn((
+                field_bundle(10, 21, 1),
+                Replicate::to_clients(NetworkTarget::All),
+                PredictionTarget::to_clients(NetworkTarget::Single(client.0)),
+                ControlledBy {
+                    owner: uid,
+                    lifetime: Lifetime::SessionBased,
+                },
+            ))
+            .with_related::<FieldSlotOf>((
+                field_slot_bundle(seed.0, 3),
+                Replicate::to_clients(NetworkTarget::All),
+                PredictionTarget::to_clients(NetworkTarget::Single(client.0)),
+                ControlledBy {
+                    owner: uid,
+                    lifetime: Lifetime::SessionBased,
+                },
+                SlotPlayer(player.0),
+            ));
+    }
+}
+
+fn end_game(
+    mut clients: Query<(Entity, &mut MessageReceiver<EndGame>)>,
+    slots: Query<(&ControlledBy, &FieldSlotOf)>,
     mut commands: Commands,
 ) {
-    let Ok(id) = clients.get(client.entity) else {
-        return;
-    };
-    info!("{:?} joined", id.0);
-    commands.entity(*field).with_related::<FieldSlotOf>((
-        field_slot_bundle(seed.0, 3 + 7 * slots.count() as i32),
-        Replicate::to_clients(NetworkTarget::All),
-        PredictionTarget::to_clients(NetworkTarget::All),
-        ControlledBy {
-            owner: client.entity,
-            lifetime: Lifetime::SessionBased,
-        },
-    ));
+    for (uid, mut receiver) in &mut clients {
+        if receiver.receive().last().is_none() {
+            continue;
+        }
+        let Some((_, slot_of)) = slots.iter().find(|slot| slot.0.owner == uid) else {
+            continue;
+        };
+
+        commands
+            .entity(slot_of.0)
+            .despawn_related::<FieldSlots>()
+            .despawn();
+    }
+}
+
+fn spawn_players(
+    mut clients: Query<
+        (Entity, &RemoteId, &mut MessageReceiver<Profile>),
+        (With<ClientOf>, Without<LobbyPlayer>),
+    >,
+    mut commands: Commands,
+) {
+    for (client, id, mut receiver) in &mut clients {
+        let Some(profile) = receiver.receive().last() else {
+            continue;
+        };
+        let username: String = profile
+            .username
+            .trim()
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(16)
+            .collect();
+        info!("{:?} joined as {username:?}", id.0);
+
+        let id = commands
+            .spawn((
+                Profile { username },
+                Replicate::to_clients(NetworkTarget::All),
+                ControlledBy {
+                    owner: client,
+                    lifetime: Lifetime::SessionBased,
+                },
+            ))
+            .id();
+        commands.entity(client).insert(LobbyPlayer(id));
+
+        // commands.entity(client).insert(Joined);
+        // commands.entity(*field).with_related::<FieldSlotOf>((
+        //     field_slot_bundle(seed.0, 3 + 7 * slots.count() as i32),
+        //     Profile { username },
+        //     Replicate::to_clients(NetworkTarget::All),
+        //     PredictionTarget::to_clients(NetworkTarget::All),
+        //     ControlledBy {
+        //         owner: client,
+        //         lifetime: Lifetime::SessionBased,
+        //     },
+        // ));
+    }
+
+    // let Ok(id) = clients.get(client.entity) else {
+    //     return;
+    // };
+    // info!("{:?} joined", id.0);
+    // commands.entity(*field).with_related::<FieldSlotOf>((
+    //     field_slot_bundle(seed.0, 3 + 7 * slots.count() as i32),
+    //     Replicate::to_clients(NetworkTarget::All),
+    //     PredictionTarget::to_clients(NetworkTarget::All),
+    //     ControlledBy {
+    //         owner: client.entity,
+    //         lifetime: Lifetime::SessionBased,
+    //     },
+    // ));
 }

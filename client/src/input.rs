@@ -10,7 +10,10 @@ use lightyear::prelude::{
     client::input::InputSystems,
     input::native::{ActionState, InputMarker},
 };
-use logic::input::{FrameInputs, Input};
+use logic::{
+    field::FieldSlot,
+    input::{FrameInputs, Input},
+};
 
 use crate::state::PauseState;
 
@@ -56,7 +59,7 @@ pub struct BoundInput(pub Input);
 
 #[derive(SettingsGroup, Reflect, Resource, Default)]
 #[reflect(Resource, SettingsGroup, Default)]
-#[settings_group(group = "my_group")]
+#[settings_group(group = "key_bindings")]
 pub struct KeyBindings {
     inputs: HashMap<Input, Vec<Binding>>,
 }
@@ -119,12 +122,17 @@ impl KeyBindings {
 }
 
 fn bind_controls(
-    field: On<Add<Controlled>>,
+    slot: On<Add<(Controlled, FieldSlot)>>,
+    slots: Query<(), (With<Controlled>, With<FieldSlot>, Without<LocalPlayer>)>,
     mut commands: Commands,
     key_bindings: Res<KeyBindings>,
 ) {
+    if !slots.contains(slot.entity) {
+        return;
+    }
+
     commands
-        .entity(field.entity)
+        .entity(slot.entity)
         .insert((
             LocalPlayer,
             InputMarker::<FrameInputs>::default(),

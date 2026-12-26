@@ -1,5 +1,11 @@
-use bevy::prelude::*;
-use logic::field::{FieldSlotOf, field_bundle, field_slot_bundle};
+use bevy::{
+    prelude::*,
+    settings::{ReflectSettingsGroup, SaveSettingsSync, SettingsGroup},
+};
+use logic::{
+    field::{FieldSlotOf, field_bundle, field_slot_bundle},
+    profile::{Profile, ProfileChannel},
+};
 
 use lightyear::prelude::{client::*, *};
 
@@ -10,6 +16,13 @@ const WS_HOST: &str = "edrefis.blackquill.cc";
 
 #[derive(Component)]
 struct PendingWebTransport(Timer);
+
+#[derive(SettingsGroup, Reflect, Resource, Default)]
+#[reflect(Resource, SettingsGroup, Default)]
+#[settings_group(group = "profile")]
+pub struct ProfileSettings {
+    pub username: String,
+}
 
 pub fn plugin(app: &mut App) {
     app.add_systems(OnEnter(NetworkState::Singleplayer), on_singleplayer)
@@ -32,6 +45,7 @@ fn on_singleplayer(mut commands: Commands) {
 }
 
 fn on_multiplayer(mut commands: Commands) {
+    commands.queue(SaveSettingsSync::IfChanged);
     #[cfg(target_family = "wasm")]
     if let Some(window) = web_sys::window() {
         let host = window.location().host().unwrap_or_default();
@@ -146,9 +160,16 @@ fn check_fallback(
     }
 }
 
-fn on_connected(client: On<Add<Connected>>, mut labels: Query<&mut Visibility, With<RawClient>>) {
-    if let Ok(mut visibility) = labels.get_mut(client.entity) {
+fn on_connected(
+    client: On<Add<Connected>>,
+    mut clients: Query<(&mut Visibility, &mut MessageSender<Profile>), With<RawClient>>,
+    profile: Res<ProfileSettings>,
+) {
+    if let Ok((mut visibility, mut sender)) = clients.get_mut(client.entity) {
         *visibility = Visibility::Hidden;
+        sender.send::<ProfileChannel>(Profile {
+            username: profile.username.clone(),
+        });
     }
 }
 
