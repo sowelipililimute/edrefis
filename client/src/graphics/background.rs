@@ -31,7 +31,7 @@ fn fit_to_window(
 }
 
 fn update_background(
-    level: Query<&Level, Changed<Level>>,
+    level: Query<&Level>,
     backgrounds: Res<Backgrounds>,
     mut background: Single<&mut Sprite, With<Background>>,
 ) {
