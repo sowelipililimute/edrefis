@@ -105,6 +105,11 @@ fn spawn_fields(
             placed(
                 Sprite {
                     custom_size: Some(FRAME_SIZE),
+                    image_mode: SpriteImageMode::Sliced(TextureSlicer {
+                        border: BorderRect::all(8.),
+                        max_corner_scale: P,
+                        ..default()
+                    }),
                     ..Sprite::from_image(assets.frame.clone())
                 },
                 FRAME_SIZE / -2.,
