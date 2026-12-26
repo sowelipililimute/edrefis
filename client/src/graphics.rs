@@ -6,6 +6,7 @@ use bevy::prelude::*;
 
 pub mod assets;
 pub mod background;
+pub mod layout;
 pub mod scaling;
 pub mod wells;
 
@@ -18,7 +19,6 @@ const GRID_COLS: usize = 4;
 const GRID_PITCH: Vec2 = Vec2::new(22., 28.);
 const BOARD_VIEW: Vec2 = Vec2::new(28., 32.);
 const TEXT_TILE_PX: f32 = 20.;
-const HUD_PANEL: Vec2 = Vec2::new(9., 7.5);
 const ATLAS_COLS: usize = 16;
 const ATLAS_ROWS: usize = 8;
 const TILE_TEXELS: u32 = 8;

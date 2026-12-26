@@ -6,11 +6,11 @@ use logic::{
     well::{Block, BlockDirections, Well},
 };
 
-use crate::graphics::scaling::TileSize;
 use crate::graphics::{
-    ATLAS_COLS, GRID_COLS, GRID_PITCH, HUD_PANEL, P, TEXT_DIM, TEXT_TILE_PX, TILE_OUTLINE,
-    TILE_SHADOW, WELL_BACKGROUND, assets::BoardAssets, grid_size, layer,
+    ATLAS_COLS, GRID_COLS, GRID_PITCH, P, TEXT_DIM, TEXT_TILE_PX, TILE_OUTLINE, TILE_SHADOW,
+    WELL_BACKGROUND, assets::BoardAssets, grid_size, layer,
 };
+use crate::graphics::{layout::BoardLayout, scaling::TileSize};
 
 pub fn plugin(app: &mut App) {
     app.add_systems(Update, (spawn_fields, spawn_pieces, fit_to_window).chain())
@@ -29,6 +29,7 @@ pub fn plugin(app: &mut App) {
 
 #[derive(Component, Clone, Debug)]
 pub struct WellVisuals {
+    layout: BoardLayout,
     root: Entity,
     tiles: Entity,
     hud: WellHud,
@@ -85,6 +86,11 @@ fn placed(sprite: Sprite, position: Vec2, z: f32) -> impl Bundle {
     )
 }
 
+fn placed_in(mut sprite: Sprite, rect: Rect, z: f32) -> impl Bundle {
+    sprite.custom_size = Some(rect.size());
+    placed(sprite, rect.min, z)
+}
+
 fn spawn_layer(commands: &mut Commands, parent: Entity, origin: Vec2, layer: f32) -> Entity {
     commands
         .spawn((
@@ -98,45 +104,35 @@ fn spawn_layer(commands: &mut Commands, parent: Entity, origin: Vec2, layer: f32
 fn spawn_pieces(
     mut commands: Commands,
     q_added_pieces: Query<(Entity, &FieldSlotOf, &FieldSlot, Has<SlotPlayer>), Added<SlotState>>,
-    q_well: Query<(Entity, &Well, &WellVisuals)>,
+    q_well: Query<&WellVisuals>,
     assets: Res<BoardAssets>,
     tile_size: Res<TileSize>,
 ) -> Result {
     for (piece, slot_of, slot, has_player) in &q_added_pieces {
-        let (well_uid, well, well_visuals) = q_well.get(slot_of.0)?;
-        let frame_size = Vec2::new(well.cols() as f32 + 2., well.visible_rows() as f32 + 2.);
-        let name_height = if has_player { 1. } else { 0. };
-        let next_origin = Vec2::new(
-            slot.piece_spawn_x as f32 - frame_size.x / 2. + 1.,
-            frame_size.y / -2. - 5. + name_height,
-        );
-        let next_panel = Vec2::new(8., 3.);
+        let well_visuals = q_well.get(slot_of.0)?;
+        let preview = well_visuals.layout.preview(slot, has_player);
 
         let active_piece = spawn_layer(&mut commands, well_visuals.root, Vec2::ZERO, 0.);
-        let next_piece = spawn_layer(&mut commands, well_uid, next_origin, layer::NEXT_PIECE);
+        let next_piece = spawn_layer(&mut commands, slot_of.0, preview.origin, layer::NEXT_PIECE);
 
         commands.spawn((
-            ChildOf(well_uid),
-            placed(
+            ChildOf(slot_of.0),
+            placed_in(
                 Sprite {
                     color: WELL_BACKGROUND,
-                    custom_size: Some(next_panel),
                     ..Sprite::from_image(assets.next_gradient.clone())
                 },
-                Vec2::new(next_origin.x + next_panel.x / -2. + 2., next_origin.y + 0.5),
+                preview.panel,
                 layer::WELL_BACKGROUND,
             ),
         ));
 
-        let name = if has_player {
-            let name = commands
+        let name = preview.name.map(|position| {
+            commands
                 .spawn((
-                    ChildOf(well_uid),
+                    ChildOf(slot_of.0),
                     Transform {
-                        translation: tile_position(
-                            Vec2::new(next_origin.x + 2., next_origin.y - 0.25),
-                            layer::HUD,
-                        ),
+                        translation: tile_position(position, layer::HUD),
                         scale: Vec2::splat(tile_size.0.max(1.).recip()).extend(1.),
                         ..default()
                     },
@@ -149,11 +145,8 @@ fn spawn_pieces(
                     HudTextSize(NAME_TEXT_SIZE),
                     Anchor::CENTER,
                 ))
-                .id();
-            Some(name)
-        } else {
-            None
-        };
+                .id()
+        });
 
         commands.entity(piece).insert(SlotVisuals {
             active: active_piece,
@@ -194,32 +187,20 @@ fn spawn_fields(
     assets: Res<BoardAssets>,
 ) {
     for (field, well) in &added_fields {
-        let origin = Vec2::new(
-            well.cols() as f32 / -2.,
-            well.visible_rows() as f32 / -2. - 1.,
-        );
-        let frame_size = Vec2::new(well.cols() as f32 + 2., well.visible_rows() as f32 + 2.);
-        let hud_origin = Vec2::new(
-            frame_size.x / 2. + 1.,
-            frame_size.y / -2. + HUD_PANEL.y / 2.,
-        );
-        let well_root = spawn_layer(&mut commands, field, origin, 0.);
+        let layout = BoardLayout::new(well);
+        let well_root = spawn_layer(&mut commands, field, layout.tile_origin, 0.);
         commands.spawn((
-            ChildOf(well_root),
-            placed(
-                Sprite::from_color(
-                    WELL_BACKGROUND,
-                    Vec2::new(well.cols() as f32, well.visible_rows() as f32),
-                ),
-                Vec2::Y,
+            ChildOf(field),
+            placed_in(
+                Sprite::from_color(WELL_BACKGROUND, Vec2::ONE),
+                layout.visible,
                 layer::WELL_BACKGROUND,
             ),
         ));
         commands.spawn((
             ChildOf(field),
-            placed(
+            placed_in(
                 Sprite {
-                    custom_size: Some(frame_size),
                     image_mode: SpriteImageMode::Sliced(TextureSlicer {
                         border: BorderRect::all(8.),
                         max_corner_scale: P,
@@ -227,19 +208,18 @@ fn spawn_fields(
                     }),
                     ..Sprite::from_image(assets.frame.clone())
                 },
-                frame_size / -2.,
+                layout.frame,
                 layer::FRAME,
             ),
         ));
         commands.spawn((
             ChildOf(field),
-            placed(
+            placed_in(
                 Sprite {
                     color: WELL_BACKGROUND,
-                    custom_size: Some(HUD_PANEL),
                     ..Sprite::from_image(assets.hud_gradient.clone())
                 },
-                Vec2::new(frame_size.x / 2., frame_size.y / -2.),
+                layout.hud,
                 layer::WELL_BACKGROUND,
             ),
         ));
@@ -261,7 +241,7 @@ fn spawn_fields(
         let hud = commands
             .spawn((
                 ChildOf(field),
-                Transform::from_translation(tile_position(hud_origin, layer::HUD)),
+                Transform::from_translation(tile_position(layout.hud_text(), layer::HUD)),
                 Text2d::new("Gravity\n"),
                 label(),
                 Anchor::CENTER_LEFT,
@@ -284,6 +264,7 @@ fn spawn_fields(
             Transform::default(),
             Visibility::default(),
             WellVisuals {
+                layout,
                 root: well_root,
                 tiles,
                 hud: WellHud {
