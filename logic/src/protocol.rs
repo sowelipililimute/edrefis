@@ -4,7 +4,7 @@ use bevy::prelude::*;
 use lightyear::prelude::{input::native::InputPlugin, *};
 
 use crate::{
-    field::{ActivePieceState, FieldSlot, FieldSlotOf, GameState, Level, NextPiece},
+    field::{ActivePieceState, Field, FieldSlot, FieldSlotOf, GameState, Level, NextPiece},
     input::{FrameInputs, InputState},
     profile::{EndGame, Profile, ProfileChannel, SlotPlayer, StartDoubles, StartSolo},
     randomizer::Randomizer,
@@ -40,6 +40,7 @@ impl Plugin for ProtocolPlugin {
         app.component::<FieldSlot>().replicate().predict();
         app.component::<Profile>().replicate();
         app.component::<SlotPlayer>().replicate();
+        app.component::<Field>().replicate();
 
         app.add_channel::<ProfileChannel>(ChannelSettings {
             mode: ChannelMode::OrderedReliable(ReliableSettings::default()),

@@ -32,7 +32,7 @@ fn main() -> AppExit {
         ))
         .insert_resource(GameSeed(RandomState::new().hash_one(()) as u32))
         .add_systems(Startup, listen)
-        .add_systems(FixedUpdate, field_system)
+        .add_systems(FixedUpdate, field_system::<()>)
         .add_systems(Update, spawn_players)
         .add_systems(Update, start_solo)
         .add_systems(Update, start_doubles)
@@ -161,7 +161,7 @@ fn start_solo(
 
         commands
             .spawn((
-                field_bundle(10, 21, 1),
+                field_bundle(10, 21, 1, 41, 30),
                 Replicate::to_clients(NetworkTarget::All),
                 PredictionTarget::to_clients(NetworkTarget::Single(client.0)),
                 ControlledBy {
@@ -221,7 +221,7 @@ fn start_doubles(
 
         commands
             .spawn((
-                field_bundle(14, 21, 1),
+                field_bundle(14, 21, 1, 0, 30),
                 Replicate::to_clients(NetworkTarget::All),
                 PredictionTarget::to_clients(both.clone()),
             ))
@@ -309,31 +309,5 @@ fn spawn_players(
             ))
             .id();
         commands.entity(client).insert(LobbyPlayer(id));
-
-        // commands.entity(client).insert(Joined);
-        // commands.entity(*field).with_related::<FieldSlotOf>((
-        //     field_slot_bundle(seed.0, 3 + 7 * slots.count() as i32),
-        //     Profile { username },
-        //     Replicate::to_clients(NetworkTarget::All),
-        //     PredictionTarget::to_clients(NetworkTarget::All),
-        //     ControlledBy {
-        //         owner: client,
-        //         lifetime: Lifetime::SessionBased,
-        //     },
-        // ));
     }
-
-    // let Ok(id) = clients.get(client.entity) else {
-    //     return;
-    // };
-    // info!("{:?} joined", id.0);
-    // commands.entity(*field).with_related::<FieldSlotOf>((
-    //     field_slot_bundle(seed.0, 3 + 7 * slots.count() as i32),
-    //     Replicate::to_clients(NetworkTarget::All),
-    //     PredictionTarget::to_clients(NetworkTarget::All),
-    //     ControlledBy {
-    //         owner: client.entity,
-    //         lifetime: Lifetime::SessionBased,
-    //     },
-    // ));
 }

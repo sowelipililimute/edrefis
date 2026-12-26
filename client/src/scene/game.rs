@@ -38,8 +38,9 @@ pub fn plugin(app: &mut App) {
 fn on_singleplayer(mut commands: Commands) {
     commands
         .spawn((
-            field_bundle(10, 21, 1),
+            field_bundle(10, 21, 1, 41, 30),
             DespawnOnExit(NetworkState::Singleplayer),
+            Predicted,
         ))
         .with_related::<FieldSlotOf>((field_slot_bundle(4, 3), Controlled));
 }

@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MPL-2.0
 
-use bevy::prelude::*;
+use bevy::{ecs::query::QueryFilter, prelude::*};
 use lightyear::prelude::input::native::ActionState;
 use serde::{Deserialize, Serialize};
 
@@ -37,6 +37,12 @@ impl ActivePieceState {
             ActivePieceState::Delay { .. } => None,
         }
     }
+}
+
+#[derive(Debug, Clone, Component, Serialize, Deserialize, PartialEq, Eq)]
+pub struct Field {
+    clear_delay: i32,
+    place_delay: i32,
 }
 
 #[derive(Debug, Clone, Component, Serialize, Deserialize, PartialEq, Eq)]
@@ -123,12 +129,22 @@ pub fn level_to_gravity(level: u32) -> i32 {
     }
 }
 
-pub fn field_bundle(cols: i32, rows: i32, hidden_rows: i32) -> impl Bundle {
+pub fn field_bundle(
+    cols: i32,
+    rows: i32,
+    hidden_rows: i32,
+    clear_delay: i32,
+    place_delay: i32,
+) -> impl Bundle {
     (
         Well::new(cols as usize, rows as usize, hidden_rows as usize),
         Level(0u32),
         GameState::Idle {},
         FieldSlots(vec![]),
+        Field {
+            clear_delay,
+            place_delay,
+        },
     )
 }
 
@@ -137,7 +153,7 @@ pub fn field_slot_bundle(seed: u32, piece_spawn_x: i32) -> impl Bundle {
 
     (
         ActivePieceState::Delay {
-            ticks_remaining: 30,
+            ticks_remaining: 120,
         },
         NextPiece(randomizer.next_piece(piece_spawn_x)),
         randomizer,
@@ -147,8 +163,8 @@ pub fn field_slot_bundle(seed: u32, piece_spawn_x: i32) -> impl Bundle {
     )
 }
 
-pub fn field_system(
-    q_field: Query<(&FieldSlots, &mut Well, &mut Level, &mut GameState)>,
+pub fn field_system<F: QueryFilter>(
+    q_field: Query<(&FieldSlots, &Field, &mut Well, &mut Level, &mut GameState), F>,
     mut q_field_slots: Query<(
         Entity,
         &mut ActivePieceState,
@@ -156,16 +172,42 @@ pub fn field_system(
         &mut InputState,
         &mut NextPiece,
         &FieldSlot,
-        &ActionState<FrameInputs>,
+        Option<&ActionState<FrameInputs>>,
     )>,
 ) {
-    for (slots, mut well, mut level, mut well_state) in q_field {
+    for (slots, field, mut well, mut level, mut well_state) in q_field {
         let mut pieces: Vec<(i32, Entity, Option<Piece>)> = q_field_slots
             .iter_many(&slots.0)
             .matched()
             .map(|(entity, state, _, _, _, slot, _)| (slot.piece_spawn_x, entity, state.piece()))
             .collect();
         pieces.sort_by_key(|(spawn_x, ..)| *spawn_x);
+
+        if let GameState::GameOver {
+            ref mut ticks_remaining,
+        } = *well_state
+        {
+            *ticks_remaining -= 1;
+
+            if *ticks_remaining == 0 {
+                let mut iter = q_field_slots.iter_many_mut(&slots.0).matched();
+                while let Some((_, mut piece_state, mut randomizer, _, mut next, field_slot, _)) =
+                    iter.fetch_next()
+                {
+                    let mut new_randomizer = randomizer.restarted();
+                    well.reset();
+                    *next = NextPiece(new_randomizer.next_piece(field_slot.piece_spawn_x));
+                    *piece_state = ActivePieceState::ActivePiece {
+                        piece: new_randomizer.next_piece(field_slot.piece_spawn_x),
+                    };
+                    *randomizer = new_randomizer;
+                    level.0 = 0;
+                }
+                *well_state = GameState::Idle {};
+            }
+
+            continue;
+        };
 
         for i in 0..pieces.len() {
             let entity = pieces[i].1;
@@ -174,8 +216,15 @@ pub fn field_system(
                 .filter(|(_, other, _)| *other != entity)
                 .filter_map(|(_, _, piece)| *piece)
                 .collect();
-            let Ok((_, mut piece_state, mut randomizer, mut inputs, mut next, field_slot, held)) =
-                q_field_slots.get_mut(entity)
+            let Ok((
+                _,
+                mut piece_state,
+                mut randomizer,
+                mut inputs,
+                mut next,
+                field_slot,
+                Some(held),
+            )) = q_field_slots.get_mut(entity)
             else {
                 continue;
             };
@@ -201,20 +250,24 @@ pub fn field_system(
                             // sounds.line_clear();
                             level.0 += cleared_rows.len() as u32;
 
-                            let ticks_of_line_clear = 41;
                             let rows_to_lower =
                                 cleared_rows.iter().map(|x| x.0).collect::<Vec<i32>>();
 
-                            *well_state = GameState::ClearDelay {
-                                ticks_remaining: ticks_of_line_clear,
-                                rows_to_lower,
-                            };
+                            if field.clear_delay > 0 {
+                                *well_state = GameState::ClearDelay {
+                                    ticks_remaining: field.clear_delay,
+                                    rows_to_lower,
+                                };
+                            } else {
+                                well.commit_clear(&rows_to_lower);
+                            }
+
                             *piece_state = ActivePieceState::Delay {
-                                ticks_remaining: ticks_of_line_clear + 30,
+                                ticks_remaining: field.clear_delay + field.place_delay,
                             };
                         } else {
                             *piece_state = ActivePieceState::Delay {
-                                ticks_remaining: 30,
+                                ticks_remaining: field.place_delay,
                             };
                         }
                     }
@@ -225,7 +278,7 @@ pub fn field_system(
                     *ticks_remaining -= 1;
 
                     if *ticks_remaining == 0 {
-                        let target_rotation;
+                        let mut target_rotation;
                         if inputs.pressed(Input::CW) || inputs.pressed(Input::CW2) {
                             target_rotation = next.0.rotation.cw();
                         } else if inputs.pressed(Input::CCW) || inputs.pressed(Input::CCW2) {
@@ -234,21 +287,22 @@ pub fn field_system(
                             target_rotation = next.0.rotation;
                         }
 
-                        if next.0.collides_with(&well, 0, 0, next.0.rotation)
-                            && next.0.collides_with(&well, 0, 0, target_rotation)
-                        {
+                        if next.0.blocked(&well, &others, 0, 0, target_rotation) {
+                            target_rotation = next.0.rotation;
+                        }
+
+                        if next.0.collides_with(&well, 0, 0, target_rotation) {
                             *well_state = GameState::GameOver {
                                 ticks_remaining: 60 * 5,
                             };
+                            break;
                         } else if next.0.overlaps_with(&others, 0, 0, target_rotation) {
                             *ticks_remaining = 1;
                         } else {
-                            if !next.0.collides_with(&well, 0, 0, target_rotation) {
-                                next.0.rotation = target_rotation;
-                            }
                             if level.0 % 100 != 99 {
                                 level.0 += 1;
                             }
+                            next.0.rotation = target_rotation;
                             next.0.do_gravity(
                                 &well,
                                 &others,
@@ -280,35 +334,7 @@ pub fn field_system(
                     *well_state = GameState::Idle;
                 }
             }
-            GameState::GameOver {
-                ref mut ticks_remaining,
-            } => {
-                *ticks_remaining -= 1;
-
-                if *ticks_remaining == 0 {
-                    let mut iter = q_field_slots.iter_many_mut(&slots.0).matched();
-                    while let Some((
-                        _,
-                        mut piece_state,
-                        mut randomizer,
-                        _,
-                        mut next,
-                        field_slot,
-                        _,
-                    )) = iter.fetch_next()
-                    {
-                        let mut new_randomizer = randomizer.restarted();
-                        well.reset();
-                        *next = NextPiece(new_randomizer.next_piece(field_slot.piece_spawn_x));
-                        *piece_state = ActivePieceState::ActivePiece {
-                            piece: new_randomizer.next_piece(field_slot.piece_spawn_x),
-                        };
-                        *randomizer = new_randomizer;
-                        level.0 = 0;
-                    }
-                    *well_state = GameState::Idle {};
-                }
-            }
+            GameState::GameOver { .. } => {}
         }
     }
 }

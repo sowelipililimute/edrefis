@@ -53,7 +53,7 @@ fn main() {
     .add_plugins(graphics::background::plugin)
     .add_plugins(graphics::wells::plugin)
     .add_plugins(graphics::scaling::plugin)
-    .add_systems(FixedUpdate, field_system)
+    .add_systems(FixedUpdate, field_system::<With<Predicted>>)
     .add_systems(Startup, |mut commands: Commands| {
         commands.spawn(Camera2d);
     });
