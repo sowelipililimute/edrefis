@@ -4,11 +4,14 @@ use bevy::prelude::*;
 use lightyear::prelude::{input::native::InputPlugin, *};
 
 use crate::{
-    field::{ActivePieceState, FieldSlotOf, FieldSlots, GameState, Level, NextPiece},
+    field::{ActivePieceState, FieldSlotOf, GameState, Level, NextPiece},
     input::{FrameInputs, InputState},
     randomizer::Randomizer,
     well::Well,
 };
+
+pub const DEV_CERT_DIGEST_PATH: &str =
+    concat!(env!("CARGO_MANIFEST_DIR"), "/../target/cert-digest.txt");
 
 pub fn tick_duration() -> Duration {
     Duration::from_secs_f64(1.0 / 61.68)
@@ -22,7 +25,6 @@ impl Plugin for ProtocolPlugin {
 
         app.component::<Well>().replicate().predict();
         app.component::<FieldSlotOf>().replicate();
-        app.component::<FieldSlots>().replicate();
         app.component::<ActivePieceState>().replicate().predict();
         app.component::<NextPiece>().replicate().predict();
         app.component::<Level>().replicate().predict();

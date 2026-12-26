@@ -1,5 +1,5 @@
 use std::{
-    env,
+    env, fs,
     hash::{BuildHasher, RandomState},
     net::SocketAddr,
 };
@@ -9,7 +9,7 @@ use lightyear::prelude::{server::*, *};
 use lightyear::websocket::prelude::endpoint::ServerConfig;
 use logic::{
     field::{FieldSlotOf, field_bundle, field_slot_bundle, field_system},
-    protocol::{ProtocolPlugin, tick_duration},
+    protocol::{DEV_CERT_DIGEST_PATH, ProtocolPlugin, tick_duration},
 };
 
 #[derive(Resource)]
@@ -58,6 +58,9 @@ fn load_identity(address: SocketAddr) -> Result<Identity> {
                 .map(|byte| format!("{byte:02x}"))
                 .collect();
             info!("local certificate digest: {digest}");
+            if let Err(error) = fs::write(DEV_CERT_DIGEST_PATH, &digest) {
+                warn!("cannot write certificate digest to {DEV_CERT_DIGEST_PATH}: {error}");
+            }
             Ok(identity)
         }
         _ => Err(

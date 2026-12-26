@@ -45,6 +45,11 @@ fn on_multiplayer(mut commands: Commands) {
             return;
         }
     }
+    #[cfg(not(target_family = "wasm"))]
+    if let Ok(server) = std::env::var("EDREFIS_SERVER") {
+        connect_dev_server(&mut commands, &server);
+        return;
+    }
     info!("Connecting to WT https://{HOST}/");
     connect(
         &mut commands,
@@ -56,6 +61,27 @@ fn on_multiplayer(mut commands: Commands) {
             },
             PendingWebTransport(Timer::from_seconds(5.0, TimerMode::Once)),
         ),
+    );
+}
+
+#[cfg(not(target_family = "wasm"))]
+fn connect_dev_server(commands: &mut Commands, server: &str) {
+    use logic::protocol::DEV_CERT_DIGEST_PATH;
+
+    let certificate_digest = std::env::var("EDREFIS_CERT_DIGEST")
+        .or_else(|_| std::fs::read_to_string(DEV_CERT_DIGEST_PATH))
+        .unwrap_or_else(|error| {
+            error!("cannot read {DEV_CERT_DIGEST_PATH} {error}");
+            String::new()
+        });
+    info!("Connecting to WT https://{server}/");
+    connect(
+        commands,
+        "Connecting (WT)...",
+        WebTransportClientIo {
+            target: Some(format!("https://{server}/")),
+            certificate_digest: certificate_digest.trim().to_owned(),
+        },
     );
 }
 
@@ -88,7 +114,6 @@ fn connect(commands: &mut Commands, status: &str, transport: impl Bundle) {
                 ..default()
             },
             RawClient,
-            #[cfg(target_family = "wasm")]
             LocalAddr(([0, 0, 0, 0], 0).into()),
             ReplicationReceiver,
             transport,
