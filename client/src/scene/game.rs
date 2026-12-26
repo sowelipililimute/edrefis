@@ -35,16 +35,19 @@ fn on_multiplayer(mut commands: Commands) {
     if let Some(window) = web_sys::window() {
         let host = window.location().host().unwrap_or_default();
         if host.ends_with(".discordsays.com") {
-            connect_socket(&mut commands, format!("wss://{WS_HOST}/ws"));
+            info!("Connecting to wss://{host}/ws");
+            connect_socket(&mut commands, format!("wss://{host}/ws"));
             return;
         }
         if !js_sys::Reflect::get(&window, &"WebTransport".into())
             .is_ok_and(|value| value.is_function())
         {
+            info!("Connecting to wss://{WS_HOST}/ws");
             connect_socket(&mut commands, format!("wss://{WS_HOST}/ws"));
             return;
         }
     }
+    info!("Connecting to WT https://{HOST}/");
     connect(
         &mut commands,
         "Connecting (WT)...",
@@ -62,6 +65,7 @@ fn connect_socket(commands: &mut Commands, url: String) {
     #[cfg(not(target_family = "wasm"))]
     let _ = lightyear::websocket::prelude::rustls::crypto::aws_lc_rs::default_provider()
         .install_default();
+    info!("Connecting to WS {url}");
     connect(
         commands,
         "Connecting (WS)...",
