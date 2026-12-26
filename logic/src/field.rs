@@ -136,8 +136,8 @@ pub fn field_slot_bundle(seed: u32, piece_spawn_x: i32) -> impl Bundle {
     let mut randomizer = Randomizer::new(seed);
 
     (
-        ActivePieceState::ActivePiece {
-            piece: randomizer.next_piece(piece_spawn_x),
+        ActivePieceState::Delay {
+            ticks_remaining: 30,
         },
         NextPiece(randomizer.next_piece(piece_spawn_x)),
         randomizer,
@@ -225,20 +225,30 @@ pub fn field_system(
                     *ticks_remaining -= 1;
 
                     if *ticks_remaining == 0 {
+                        let target_rotation;
                         if inputs.pressed(Input::CW) || inputs.pressed(Input::CW2) {
-                            next.0.rotation = next.0.rotation.cw();
+                            target_rotation = next.0.rotation.cw();
                         } else if inputs.pressed(Input::CCW) || inputs.pressed(Input::CCW2) {
-                            next.0.rotation = next.0.rotation.ccw();
+                            target_rotation = next.0.rotation.ccw();
+                        } else {
+                            target_rotation = next.0.rotation;
                         }
 
-                        if level.0 % 100 != 99 {
-                            level.0 += 1;
-                        }
-                        if next.0.collides_with(&well, 0, 0, next.0.rotation) {
+                        if next.0.collides_with(&well, 0, 0, next.0.rotation)
+                            && next.0.collides_with(&well, 0, 0, target_rotation)
+                        {
                             *well_state = GameState::GameOver {
                                 ticks_remaining: 60 * 5,
                             };
+                        } else if next.0.overlaps_with(&others, 0, 0, target_rotation) {
+                            *ticks_remaining = 1;
                         } else {
+                            if !next.0.collides_with(&well, 0, 0, target_rotation) {
+                                next.0.rotation = target_rotation;
+                            }
+                            if level.0 % 100 != 99 {
+                                level.0 += 1;
+                            }
                             next.0.do_gravity(
                                 &well,
                                 &others,
@@ -253,6 +263,8 @@ pub fn field_system(
                     }
                 }
             }
+
+            pieces[i].2 = piece_state.piece();
         }
 
         match *well_state {
