@@ -5,7 +5,10 @@ use bevy::{
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 
-use crate::graphics::{ATLAS_COLS, ATLAS_ROWS, BACKGROUND_COUNT, TILE_TEXELS};
+use crate::{
+    graphics::{ATLAS_COLS, ATLAS_ROWS, BACKGROUND_COUNT, TILE_TEXELS},
+    scene::loader::LoadingAssets,
+};
 
 #[derive(Resource)]
 pub struct BoardAssets {
@@ -16,6 +19,13 @@ pub struct BoardAssets {
     pub next_gradient: Handle<Image>,
     pub medium: Handle<Font>,
     pub bold: Handle<Font>,
+}
+
+pub fn board_assets_loaded(assets: Res<BoardAssets>, server: Res<AssetServer>) -> bool {
+    server.is_loaded(&assets.image)
+        && server.is_loaded(&assets.frame)
+        && server.is_loaded(&assets.medium)
+        && server.is_loaded(&assets.bold)
 }
 
 impl BoardAssets {
@@ -78,6 +88,7 @@ fn load(
     assets: Res<AssetServer>,
     mut images: ResMut<Assets<Image>>,
     mut layouts: ResMut<Assets<TextureAtlasLayout>>,
+    mut tracker: ResMut<LoadingAssets>,
 ) {
     let pixel_art = |path: &'static str| -> Handle<Image> {
         assets
@@ -89,12 +100,12 @@ fn load(
     };
 
     commands.insert_resource(BoardAssets {
-        image: pixel_art("gfx/tiles.png"),
-        frame: pixel_art("gfx/frame.png"),
+        image: tracker.track(pixel_art("gfx/tiles.png")),
+        frame: tracker.track(pixel_art("gfx/frame.png")),
         hud_gradient: images.add(gradient(fade_right)),
         next_gradient: images.add(gradient(fade_sides)),
-        medium: assets.load("font/HankenGrotesk-Medium.ttf"),
-        bold: assets.load("font/HankenGrotesk-Bold.ttf"),
+        medium: tracker.track(assets.load("font/HankenGrotesk-Medium.ttf")),
+        bold: tracker.track(assets.load("font/HankenGrotesk-Bold.ttf")),
         layout: layouts.add(TextureAtlasLayout::from_grid(
             UVec2::splat(TILE_TEXELS),
             ATLAS_COLS as u32,
@@ -105,7 +116,7 @@ fn load(
     });
 
     let backgrounds: Vec<Handle<Image>> = (0..BACKGROUND_COUNT)
-        .map(|i| assets.load(format!("gfx/level{:03}.png", i * 100)))
+        .map(|i| tracker.track(assets.load(format!("gfx/level{:03}.png", i * 100))))
         .collect();
 
     commands.insert_resource(Backgrounds(backgrounds));

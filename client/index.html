@@ -16,8 +16,12 @@
   <script type="module">
     const version = '__BUILD_ID__';
     try {
-      const { default: init } = await import(`./client.js?v=${version}`);
-      await init({ module_or_path: `./client_bg.wasm?v=${version}` });
+      const [{ default: init }, wasm] = await Promise.all([
+        import(`./client.js?v=${version}`),
+        fetch(`./client_bg.wasm?v=${version}`),
+      ]);
+
+      await init({ module_or_path: wasm });
     } catch (error) {
       document.querySelector('#status').textContent = 'Could not start edrefis. ' + error.message;
       console.error(error);

@@ -1,4 +1,5 @@
 use crate::{
+    graphics::assets::board_assets_loaded,
     scene::{
         game::ProfileSettings,
         ui::{button, text_scale},
@@ -17,6 +18,13 @@ use crate::state::ClientState;
 
 pub fn plugin(app: &mut App) {
     app.add_systems(OnEnter(ClientState::Title), setup)
+        .add_systems(
+            Update,
+            start_game
+                .run_if(in_state(ClientState::Title))
+                .run_if(resource_exists::<PendingGame>)
+                .run_if(board_assets_loaded),
+        )
         .add_observer(update)
         .add_observer(on_username_input_init)
         .add_observer(on_username_input_change);
@@ -30,23 +38,24 @@ enum Action {
     Exit,
 }
 
+#[derive(Resource)]
+struct PendingGame(NetworkState);
+
 #[derive(Component, Clone, Debug)]
 struct UsernameInput;
 
 fn update(
     event: On<Action>,
     mut next_state: ResMut<NextState<ClientState>>,
-    mut next_network_state: ResMut<NextState<NetworkState>>,
     mut exit: MessageWriter<AppExit>,
+    mut commands: Commands,
 ) {
     match event.event() {
         Action::Singleplayer => {
-            next_state.set(ClientState::InGame);
-            next_network_state.set(NetworkState::Singleplayer);
+            commands.insert_resource(PendingGame(NetworkState::Singleplayer));
         }
         Action::Multiplayer => {
-            next_state.set(ClientState::InGame);
-            next_network_state.set(NetworkState::Multiplayer);
+            commands.insert_resource(PendingGame(NetworkState::Multiplayer));
         }
         Action::Settings => {
             next_state.set(ClientState::Options);
@@ -55,6 +64,17 @@ fn update(
             exit.write(AppExit::Success);
         }
     }
+}
+
+fn start_game(
+    mut commands: Commands,
+    pending: Res<PendingGame>,
+    mut next_state: ResMut<NextState<ClientState>>,
+    mut next_network_state: ResMut<NextState<NetworkState>>,
+) {
+    next_state.set(ClientState::InGame);
+    next_network_state.set(pending.0);
+    commands.remove_resource::<PendingGame>();
 }
 
 fn on_username_input_init(
@@ -92,7 +112,6 @@ fn setup(mut commands: Commands) {
             node.width = Val::Vw(100.);
             node.height = Val::Vh(100.);
         }),
-        background::color(colors::WHITE),
         children![
             (text("edrefis"), font::color(colors::BLACK),),
             (

@@ -13,8 +13,9 @@ use logic::{
 
 use crate::{
     input::{GameInputPlugin, KeyBindings},
-    scene::game::ProfileSettings,
+    scene::{game::ProfileSettings, loader::LoadingAssets},
     state::{ClientState, NetworkState, PauseState},
+    ui::colors,
 };
 
 fn main() {
@@ -25,10 +26,17 @@ fn main() {
 
     let mut app: App = App::new();
     app.insert_resource(Time::<Fixed>::from_duration(tick_duration()));
-    app.add_plugins(DefaultPlugins.set(WindowPlugin {
-        primary_window: app_window,
-        ..default()
-    }))
+    app.add_plugins(
+        DefaultPlugins
+            .set(WindowPlugin {
+                primary_window: app_window,
+                ..default()
+            })
+            .set(AssetPlugin {
+                meta_check: bevy::asset::AssetMetaCheck::Never,
+                ..default()
+            }),
+    )
     .add_plugins((
         client::ClientPlugins {
             tick_duration: tick_duration(),
@@ -40,6 +48,7 @@ fn main() {
     .add_plugins(SettingsPlugin::new("cc.blackquill.edrefis"))
     .add_plugins(GameInputPlugin)
     .init_state::<ClientState>()
+    .init_resource::<LoadingAssets>()
     .init_resource::<PredictionManager>()
     .add_sub_state::<NetworkState>()
     .add_sub_state::<PauseState>()
@@ -48,12 +57,14 @@ fn main() {
     .add_plugins(scene::settings::plugin)
     .add_plugins(scene::menu::plugin)
     .add_plugins(scene::lobby::plugin)
+    .add_plugins(scene::loader::plugin)
     .add_plugins(ui::plugin)
     .add_plugins(graphics::assets::plugin)
     .add_plugins(graphics::background::plugin)
     .add_plugins(graphics::wells::plugin)
     .add_plugins(graphics::scaling::plugin)
     .add_systems(FixedUpdate, field_system::<With<Predicted>>)
+    .insert_resource(ClearColor(colors::WHITE))
     .add_systems(Startup, |mut commands: Commands| {
         commands.spawn(Camera2d);
     });
