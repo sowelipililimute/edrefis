@@ -37,6 +37,7 @@ pub fn image(image: Handle<Image>) -> impl Bundle {
         ImageCover,
         image_node(|node| {
             node.image = image;
+            node.image_mode = NodeImageMode::Stretch;
             node.visual_box = VisualBox::PaddingBox;
         }),
     )

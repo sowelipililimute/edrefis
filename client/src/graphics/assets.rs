@@ -363,21 +363,31 @@ const XBOX_ASSETS: &[(GamepadButton, &str)] = &[
 ];
 
 #[derive(Resource)]
+pub struct TitleAssets {
+    pub medium: Handle<Font>,
+    pub bold: Handle<Font>,
+    pub title: Handle<Image>,
+    pub logo: Handle<Image>,
+}
+
+pub fn title_assets_loaded(assets: Res<TitleAssets>, server: Res<AssetServer>) -> bool {
+    server.is_loaded(&assets.title)
+        && server.is_loaded(&assets.logo)
+        && server.is_loaded(&assets.medium)
+        && server.is_loaded(&assets.bold)
+}
+
+#[derive(Resource)]
 pub struct BoardAssets {
     pub tiles: Handle<Image>,
     pub layout: Handle<TextureAtlasLayout>,
     pub frame: Handle<Image>,
     pub hud_gradient: Handle<Image>,
     pub next_gradient: Handle<Image>,
-    pub medium: Handle<Font>,
-    pub bold: Handle<Font>,
 }
 
 pub fn board_assets_loaded(assets: Res<BoardAssets>, server: Res<AssetServer>) -> bool {
-    server.is_loaded(&assets.tiles)
-        && server.is_loaded(&assets.frame)
-        && server.is_loaded(&assets.medium)
-        && server.is_loaded(&assets.bold)
+    server.is_loaded(&assets.tiles) && server.is_loaded(&assets.frame)
 }
 
 impl BoardAssets {
@@ -451,13 +461,18 @@ fn load(
             .load(path)
     };
 
+    commands.insert_resource(TitleAssets {
+        title: tracker.track(assets.load("gfx/title.png")),
+        logo: tracker.track(assets.load("gfx/logo.png")),
+        medium: tracker.track(assets.load("font/HankenGrotesk-Medium.ttf")),
+        bold: tracker.track(assets.load("font/HankenGrotesk-Bold.ttf")),
+    });
+
     commands.insert_resource(BoardAssets {
         tiles: tracker.track(pixel_art("gfx/tiles.png")),
         frame: tracker.track(pixel_art("gfx/frame.png")),
         hud_gradient: images.add(gradient(fade_right)),
         next_gradient: images.add(gradient(fade_sides)),
-        medium: tracker.track(assets.load("font/HankenGrotesk-Medium.ttf")),
-        bold: tracker.track(assets.load("font/HankenGrotesk-Bold.ttf")),
         layout: layouts.add(TextureAtlasLayout::from_grid(
             UVec2::splat(TILE_TEXELS),
             ATLAS_COLS as u32,

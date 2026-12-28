@@ -1,3 +1,5 @@
+use std::f32::consts::FRAC_PI_2;
+
 use crate::ui::{row, *};
 use bevy::{
     prelude::*,
@@ -72,5 +74,28 @@ pub fn item_row(child: impl Bundle) -> impl Bundle {
         border::color(FOREGROUND),
         border::width_each(0., 0., 2., 0.),
         children![(child, grow())],
+    )
+}
+
+pub fn screen_background() -> impl Bundle {
+    (
+        padding(10.),
+        background::color(colors::BLACK.with_alpha(0.85)),
+    )
+}
+
+pub fn gradient_taper() -> impl Bundle {
+    (
+        width(px(48.)),
+        background::gradient(
+            FRAC_PI_2,
+            [
+                (colors::BLACK.with_alpha(0.85), 0.),
+                (colors::BLACK.with_alpha(0.77), 25.),
+                (colors::BLACK.with_alpha(0.53), 50.),
+                (colors::BLACK.with_alpha(0.19), 75.),
+                (colors::TRANSPARENT, 100.),
+            ],
+        ),
     )
 }

@@ -1,4 +1,4 @@
-use crate::ui::*;
+use crate::{graphics::assets::title_assets_loaded, state::ClientState, ui::*};
 use bevy::{
     asset::{LoadState, UntypedAssetId},
     prelude::*,
@@ -9,7 +9,17 @@ pub struct LoadingAssets(Vec<UntypedAssetId>);
 
 pub fn plugin(app: &mut App) {
     app.add_systems(Startup, spawn_indicator)
-        .add_systems(Update, check_loading);
+        .add_systems(Update, check_loading)
+        .add_systems(
+            Update,
+            enter_title
+                .run_if(in_state(ClientState::InitialLoading))
+                .run_if(title_assets_loaded),
+        );
+}
+
+fn enter_title(mut next_state: ResMut<NextState<ClientState>>) {
+    next_state.set(ClientState::Title);
 }
 
 impl LoadingAssets {

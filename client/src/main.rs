@@ -71,7 +71,7 @@ fn main() {
     .add_plugins(graphics::wells::plugin)
     .add_plugins(graphics::scaling::plugin)
     .add_systems(FixedUpdate, field_system::<With<Predicted>>)
-    .insert_resource(ClearColor(colors::WHITE))
+    .insert_resource(ClearColor(colors::BLACK))
     .add_systems(Startup, |mut commands: Commands| {
         commands.spawn(Camera2d);
     });

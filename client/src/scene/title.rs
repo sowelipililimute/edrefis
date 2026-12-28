@@ -1,20 +1,16 @@
-use std::{collections::HashMap, f32::consts::FRAC_PI_2};
-
 use crate::{
-    graphics::assets::board_assets_loaded,
+    graphics::assets::{TitleAssets, board_assets_loaded},
     scene::{
         game::ProfileSettings,
-        loader::LoadingAssets,
         ui::{
-            FOREGROUND, HANKEN_BASELINE, LOGO_SIZE, TITLE_TEXT, button, item_row, label, text_field,
+            FOREGROUND, HANKEN_BASELINE, LOGO_SIZE, TITLE_TEXT, button, gradient_taper, item_row,
+            label, screen_background, text_field,
         },
     },
     state::NetworkState,
     ui::*,
 };
 use bevy::{
-    asset::AssetPath,
-    ecs::system::SystemParam,
     input_focus::{AutoFocus, tab_navigation::TabIndex},
     prelude::*,
     text::{EditableText, TextEditChange},
@@ -112,22 +108,7 @@ fn on_username_input_change(
     }
 }
 
-#[derive(SystemParam)]
-struct ImageLoader<'w, 's> {
-    data: Local<'s, HashMap<AssetPath<'static>, Handle<Image>>>,
-    assets: Res<'w, AssetServer>,
-    tracker: ResMut<'w, LoadingAssets>,
-}
-
-impl<'w, 's> ImageLoader<'w, 's> {
-    fn load(&mut self, path: impl Into<AssetPath<'static>> + Copy) -> &Handle<Image> {
-        self.data
-            .entry(path.into())
-            .or_insert_with(|| self.tracker.track(self.assets.load(path)))
-    }
-}
-
-fn setup(mut commands: Commands, mut images: ImageLoader) {
+fn setup(mut commands: Commands, assets: Res<TitleAssets>) {
     commands.spawn((
         DespawnOnExit(ClientState::Title),
         style(|node| {
@@ -135,13 +116,12 @@ fn setup(mut commands: Commands, mut images: ImageLoader) {
             node.height = Val::Vh(100.);
         }),
         row(),
-        background::image(images.load("gfx/title.png").clone()),
+        background::image(assets.title.clone()),
         children![
             (
                 column(),
                 spacing(4.),
-                padding(10.),
-                background::color(colors::BLACK.with_alpha(0.85)),
+                screen_background(),
                 children![
                     (
                         row(),
@@ -149,7 +129,7 @@ fn setup(mut commands: Commands, mut images: ImageLoader) {
                         spacing(8.),
                         children![
                             (
-                                image(images.load("gfx/logo.png").clone()),
+                                image(assets.logo.clone()),
                                 image_color(FOREGROUND),
                                 height(px(LOGO_SIZE)),
                                 width(px(LOGO_SIZE)),
@@ -207,19 +187,7 @@ fn setup(mut commands: Commands, mut images: ImageLoader) {
                     ),
                 ],
             ),
-            (
-                width(px(48.)),
-                background::gradient(
-                    FRAC_PI_2,
-                    [
-                        (colors::BLACK.with_alpha(0.85), 0.),
-                        (colors::BLACK.with_alpha(0.77), 25.),
-                        (colors::BLACK.with_alpha(0.53), 50.),
-                        (colors::BLACK.with_alpha(0.19), 75.),
-                        (colors::TRANSPARENT, 100.),
-                    ],
-                ),
-            )
+            gradient_taper(),
         ],
     ));
 }

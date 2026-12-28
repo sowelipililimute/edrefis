@@ -8,7 +8,9 @@ use logic::{
 
 use crate::graphics::{
     ATLAS_COLS, GRID_COLS, GRID_PITCH, P, TEXT_DIM, TEXT_TILE_PX, TILE_OUTLINE, TILE_SHADOW,
-    WELL_BACKGROUND, assets::BoardAssets, grid_size, layer,
+    WELL_BACKGROUND,
+    assets::{BoardAssets, TitleAssets},
+    grid_size, layer,
 };
 use crate::graphics::{layout::BoardLayout, scaling::TileSize};
 
@@ -105,7 +107,8 @@ fn spawn_pieces(
     mut commands: Commands,
     q_added_pieces: Query<(Entity, &FieldSlotOf, &FieldSlot, Has<SlotPlayer>), Added<SlotState>>,
     q_well: Query<&WellVisuals>,
-    assets: Res<BoardAssets>,
+    board_assets: Res<BoardAssets>,
+    title_assets: Res<TitleAssets>,
     tile_size: Res<TileSize>,
 ) -> Result {
     for (piece, slot_of, slot, has_player) in &q_added_pieces {
@@ -120,7 +123,7 @@ fn spawn_pieces(
             placed_in(
                 Sprite {
                     color: WELL_BACKGROUND,
-                    ..Sprite::from_image(assets.next_gradient.clone())
+                    ..Sprite::from_image(board_assets.next_gradient.clone())
                 },
                 preview.panel,
                 layer::WELL_BACKGROUND,
@@ -138,7 +141,7 @@ fn spawn_pieces(
                     },
                     Text2d::default(),
                     TextFont {
-                        font: (&assets.medium).into(),
+                        font: (&title_assets.medium).into(),
                         ..default()
                     },
                     TextColor(Color::WHITE),
@@ -184,7 +187,8 @@ fn draw_player_names(
 fn spawn_fields(
     mut commands: Commands,
     added_fields: Query<(Entity, &Well), Added<Well>>,
-    assets: Res<BoardAssets>,
+    board_assets: Res<BoardAssets>,
+    title_assets: Res<TitleAssets>,
 ) {
     for (field, well) in &added_fields {
         let layout = BoardLayout::new(well);
@@ -206,7 +210,7 @@ fn spawn_fields(
                         max_corner_scale: P,
                         ..default()
                     }),
-                    ..Sprite::from_image(assets.frame.clone())
+                    ..Sprite::from_image(board_assets.frame.clone())
                 },
                 layout.frame,
                 layer::FRAME,
@@ -217,7 +221,7 @@ fn spawn_fields(
             placed_in(
                 Sprite {
                     color: WELL_BACKGROUND,
-                    ..Sprite::from_image(assets.hud_gradient.clone())
+                    ..Sprite::from_image(board_assets.hud_gradient.clone())
                 },
                 layout.hud,
                 layer::WELL_BACKGROUND,
@@ -235,8 +239,8 @@ fn spawn_fields(
                 HudTextSize(size),
             )
         };
-        let label = || text_style(&assets.medium, 24., TEXT_DIM);
-        let value = || text_style(&assets.bold, 32., Color::WHITE);
+        let label = || text_style(&title_assets.medium, 24., TEXT_DIM);
+        let value = || text_style(&title_assets.bold, 32., Color::WHITE);
 
         let hud = commands
             .spawn((
