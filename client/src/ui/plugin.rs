@@ -24,7 +24,8 @@ pub fn plugin(app: &mut App) {
     )
     .add_observer(on_focus_event::<FocusGained>)
     .add_observer(on_focus_event::<FocusLost>)
-    .add_plugins(widgets::button::plugin);
+    .add_plugins(widgets::button::plugin)
+    .add_plugins(widgets::cover::plugin);
 }
 
 fn on_focus_event<T: EntityEvent>(

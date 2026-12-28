@@ -20,6 +20,12 @@ pub fn width_xy(horizontal: f32, vertical: f32) -> impl Bundle {
     })
 }
 
+pub fn width_each(top: f32, right: f32, bottom: f32, left: f32) -> impl Bundle {
+    style(move |node| {
+        node.border = UiRect::new(Val::Px(left), Val::Px(right), Val::Px(top), Val::Px(bottom))
+    })
+}
+
 pub fn rounded(by: f32) -> impl Bundle {
     style(move |node| {
         node.border_radius = BorderRadius::all(CornerRadius::all(Val::Px(by)));

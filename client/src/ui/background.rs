@@ -1,4 +1,4 @@
-use crate::ui::image_node;
+use crate::ui::{image_node, widgets::cover::ImageCover};
 
 use super::transients::{Stateful, Styled};
 use bevy::prelude::*;
@@ -33,8 +33,11 @@ pub fn gradient_auto(
 }
 
 pub fn image(image: Handle<Image>) -> impl Bundle {
-    image_node(|node| {
-        node.image = image;
-        node.visual_box = VisualBox::PaddingBox;
-    })
+    (
+        ImageCover,
+        image_node(|node| {
+            node.image = image;
+            node.visual_box = VisualBox::PaddingBox;
+        }),
+    )
 }

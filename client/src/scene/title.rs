@@ -1,16 +1,20 @@
-use std::f32::consts::FRAC_PI_2;
+use std::{collections::HashMap, f32::consts::FRAC_PI_2};
 
 use crate::{
     graphics::assets::board_assets_loaded,
     scene::{
         game::ProfileSettings,
         loader::LoadingAssets,
-        ui::{button, label, text_field},
+        ui::{
+            FOREGROUND, HANKEN_BASELINE, LOGO_SIZE, TITLE_TEXT, button, item_row, label, text_field,
+        },
     },
     state::NetworkState,
     ui::*,
 };
 use bevy::{
+    asset::AssetPath,
+    ecs::system::SystemParam,
     input_focus::{AutoFocus, tab_navigation::TabIndex},
     prelude::*,
     text::{EditableText, TextEditChange},
@@ -108,20 +112,22 @@ fn on_username_input_change(
     }
 }
 
-fn setup(
-    mut commands: Commands,
-    assets: Res<AssetServer>,
-    mut tracker: ResMut<LoadingAssets>,
-    mut local: Local<Option<Handle<Image>>>,
-) {
-    let title_bg = match &*local {
-        Some(image) => image,
-        None => {
-            let img: Handle<Image> = tracker.track(assets.load("gfx/title.png"));
-            *local = Some(img);
-            local.as_ref().unwrap()
-        }
-    };
+#[derive(SystemParam)]
+struct ImageLoader<'w, 's> {
+    data: Local<'s, HashMap<AssetPath<'static>, Handle<Image>>>,
+    assets: Res<'w, AssetServer>,
+    tracker: ResMut<'w, LoadingAssets>,
+}
+
+impl<'w, 's> ImageLoader<'w, 's> {
+    fn load(&mut self, path: impl Into<AssetPath<'static>> + Copy) -> &Handle<Image> {
+        self.data
+            .entry(path.into())
+            .or_insert_with(|| self.tracker.track(self.assets.load(path)))
+    }
+}
+
+fn setup(mut commands: Commands, mut images: ImageLoader) {
     commands.spawn((
         DespawnOnExit(ClientState::Title),
         style(|node| {
@@ -129,7 +135,7 @@ fn setup(
             node.height = Val::Vh(100.);
         }),
         row(),
-        background::image(title_bg.clone()),
+        background::image(images.load("gfx/title.png").clone()),
         children![
             (
                 column(),
@@ -137,45 +143,67 @@ fn setup(
                 padding(10.),
                 background::color(colors::BLACK.with_alpha(0.85)),
                 children![
-                    (label("edrefis"), font::color(colors::BLACK),),
-                    (
-                        button(),
-                        text("start singleplayer game"),
-                        events::on_activate(Action::Singleplayer),
-                        AutoFocus,
-                        TabIndex(0),
-                    ),
                     (
                         row(),
-                        spacing(4.),
+                        content_center(),
+                        spacing(8.),
                         children![
                             (
-                                button(),
-                                text("start multiplayer game"),
-                                events::on_activate(Action::Multiplayer),
-                                TabIndex(1),
+                                image(images.load("gfx/logo.png").clone()),
+                                image_color(FOREGROUND),
+                                height(px(LOGO_SIZE)),
+                                width(px(LOGO_SIZE)),
+                                style(|node| {
+                                    node.margin.top = px(TITLE_TEXT * HANKEN_BASELINE - LOGO_SIZE);
+                                }),
                             ),
-                            (label("username:"), font::color(colors::SLATE_900),),
-                            (text_field(), UsernameInput, TabIndex(2),)
+                            (label("edrefis"), font::bold(), font::size(TITLE_TEXT)),
                         ]
                     ),
                     (
-                        button(),
-                        text("settings"),
-                        events::on_activate(Action::Settings),
-                        TabIndex(3),
-                    ),
-                    (
-                        button(),
-                        text("join the discord"),
-                        events::on_activate(Action::Discord),
-                        TabIndex(4),
-                    ),
-                    (
-                        button(),
-                        text("exit"),
-                        events::on_activate(Action::Exit),
-                        TabIndex(5)
+                        column(),
+                        spacing(4.),
+                        map_children![item_row;
+                            (
+                                button(),
+                                text("start singleplayer game"),
+                                events::on_activate(Action::Singleplayer),
+                                AutoFocus,
+                                TabIndex(0),
+                            ),
+                            (
+                                row(),
+                                spacing(4.),
+                                children![
+                                    (
+                                        button(),
+                                        text("start multiplayer game"),
+                                        events::on_activate(Action::Multiplayer),
+                                        TabIndex(1),
+                                    ),
+                                    (label("username:")),
+                                    (text_field(), UsernameInput, TabIndex(2),)
+                                ]
+                            ),
+                            (
+                                button(),
+                                text("settings"),
+                                events::on_activate(Action::Settings),
+                                TabIndex(3),
+                            ),
+                            (
+                                button(),
+                                text("join the discord"),
+                                events::on_activate(Action::Discord),
+                                TabIndex(4),
+                            ),
+                            (
+                                button(),
+                                text("exit"),
+                                events::on_activate(Action::Exit),
+                                TabIndex(5)
+                            ),
+                        ]
                     ),
                 ],
             ),

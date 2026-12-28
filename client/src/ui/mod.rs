@@ -48,6 +48,24 @@ pub fn row() -> impl Bundle {
     })
 }
 
+pub fn content_center() -> impl Bundle {
+    style(|node| {
+        node.align_content = AlignContent::Center;
+    })
+}
+
+pub fn justify_stretch() -> impl Bundle {
+    style(|node| {
+        node.justify_content = JustifyContent::Stretch;
+    })
+}
+
+pub fn grow() -> impl Bundle {
+    style(|node| {
+        node.flex_grow = 1.;
+    })
+}
+
 pub fn grid_columns(
     items: impl Into<Vec<RepeatedGridTrack>> + Send + Sync + 'static,
 ) -> impl Bundle {
@@ -134,6 +152,13 @@ pub fn image(image: Handle<Image>) -> impl Bundle {
     })
 }
 
+pub fn image_color(color: impl Into<Color>) -> impl Bundle {
+    let color = color.into();
+    image_node(move |node| {
+        node.color = color;
+    })
+}
+
 pub fn width(length: Val) -> impl Bundle {
     style(move |node| node.width = length)
 }
@@ -141,3 +166,10 @@ pub fn width(length: Val) -> impl Bundle {
 pub fn height(length: Val) -> impl Bundle {
     style(move |node| node.height = length)
 }
+
+macro_rules! map_children {
+    ($wrap:expr; $($child:expr),* $(,)?) => {
+        ::bevy::prelude::children![$($wrap($child)),*]
+    };
+}
+pub(crate) use map_children;
