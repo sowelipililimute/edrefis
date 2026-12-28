@@ -20,3 +20,9 @@ web-index: wasm-opt
 
 web-brotli: web-index
     brotli -q 11 target/web/client.js target/web/client_bg.wasm
+
+web-assets:
+    bash .github/package-client-assets.sh target/web
+
+web-deploy destination="ilo-weka:/srv/edrefis/": web-brotli web-assets
+    rsync -aP --exclude='*.d.ts' target/web/ {{quote(destination)}}
