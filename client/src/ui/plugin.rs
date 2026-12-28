@@ -18,6 +18,7 @@ pub fn plugin(app: &mut App) {
             styles::<TextColor>,
             styles::<BoxShadow>,
             styles::<Outline>,
+            styles::<BackgroundGradient>,
             sync_focus_visible.run_if(resource_changed::<InputFocusVisible>),
         ),
     )

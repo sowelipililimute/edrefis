@@ -316,3 +316,4 @@ pub const TAUPE_950: Color = Color::oklch(0.147, 0.004, 49.300);
 
 pub const BLACK: Color = Color::BLACK;
 pub const WHITE: Color = Color::WHITE;
+pub const TRANSPARENT: Color = Color::NONE;

@@ -17,9 +17,19 @@ pub use plugin::plugin;
 use crate::ui::transients::{Stateful, Styled};
 
 /// Runs a function on an entity's Node when inserted as a bundle
+#[must_use]
 pub fn style(f: impl FnOnce(&mut Node) + Send + Sync + 'static) -> impl Bundle {
     effect::effect(move |entity| {
         let mut node = entity.entry::<Node>().or_default().into_mut();
+        f(&mut node);
+    })
+}
+
+/// Runs a function on an entity's ImageNode when inserted as a bundle
+#[must_use]
+pub fn image_node(f: impl FnOnce(&mut ImageNode) + Send + Sync + 'static) -> impl Bundle {
+    effect::effect(move |entity| {
+        let mut node = entity.entry::<ImageNode>().or_default().into_mut();
         f(&mut node);
     })
 }
@@ -116,4 +126,18 @@ pub fn outline_none() -> impl Bundle + Stateful {
         offset: Val::ZERO,
         color: Color::NONE,
     })
+}
+
+pub fn image(image: Handle<Image>) -> impl Bundle {
+    image_node(|node| {
+        node.image = image;
+    })
+}
+
+pub fn width(length: Val) -> impl Bundle {
+    style(move |node| node.width = length)
+}
+
+pub fn height(length: Val) -> impl Bundle {
+    style(move |node| node.height = length)
 }

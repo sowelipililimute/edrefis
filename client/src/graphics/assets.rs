@@ -364,7 +364,7 @@ const XBOX_ASSETS: &[(GamepadButton, &str)] = &[
 
 #[derive(Resource)]
 pub struct BoardAssets {
-    pub image: Handle<Image>,
+    pub tiles: Handle<Image>,
     pub layout: Handle<TextureAtlasLayout>,
     pub frame: Handle<Image>,
     pub hud_gradient: Handle<Image>,
@@ -374,7 +374,7 @@ pub struct BoardAssets {
 }
 
 pub fn board_assets_loaded(assets: Res<BoardAssets>, server: Res<AssetServer>) -> bool {
-    server.is_loaded(&assets.image)
+    server.is_loaded(&assets.tiles)
         && server.is_loaded(&assets.frame)
         && server.is_loaded(&assets.medium)
         && server.is_loaded(&assets.bold)
@@ -385,7 +385,7 @@ impl BoardAssets {
         Sprite {
             custom_size: Some(Vec2::ONE),
             ..Sprite::from_atlas_image(
-                self.image.clone(),
+                self.tiles.clone(),
                 TextureAtlas {
                     layout: self.layout.clone(),
                     index,
@@ -452,7 +452,7 @@ fn load(
     };
 
     commands.insert_resource(BoardAssets {
-        image: tracker.track(pixel_art("gfx/tiles.png")),
+        tiles: tracker.track(pixel_art("gfx/tiles.png")),
         frame: tracker.track(pixel_art("gfx/frame.png")),
         hud_gradient: images.add(gradient(fade_right)),
         next_gradient: images.add(gradient(fade_sides)),

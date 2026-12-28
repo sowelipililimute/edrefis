@@ -1,8 +1,11 @@
+use std::f32::consts::FRAC_PI_2;
+
 use crate::{
     graphics::assets::board_assets_loaded,
     scene::{
         game::ProfileSettings,
-        ui::{button, text_scale},
+        loader::LoadingAssets,
+        ui::{button, label, text_field},
     },
     state::NetworkState,
     ui::*,
@@ -10,8 +13,7 @@ use crate::{
 use bevy::{
     input_focus::{AutoFocus, tab_navigation::TabIndex},
     prelude::*,
-    text::{EditableText, TextCursorStyle, TextEditChange},
-    ui_widgets::TextInput,
+    text::{EditableText, TextEditChange},
 };
 
 use crate::state::ClientState;
@@ -106,75 +108,90 @@ fn on_username_input_change(
     }
 }
 
-fn setup(mut commands: Commands) {
+fn setup(
+    mut commands: Commands,
+    assets: Res<AssetServer>,
+    mut tracker: ResMut<LoadingAssets>,
+    mut local: Local<Option<Handle<Image>>>,
+) {
+    let title_bg = match &*local {
+        Some(image) => image,
+        None => {
+            let img: Handle<Image> = tracker.track(assets.load("gfx/title.png"));
+            *local = Some(img);
+            local.as_ref().unwrap()
+        }
+    };
     commands.spawn((
         DespawnOnExit(ClientState::Title),
-        column(),
-        spacing(4.),
-        padding(10.),
         style(|node| {
             node.width = Val::Vw(100.);
             node.height = Val::Vh(100.);
         }),
+        row(),
+        background::image(title_bg.clone()),
         children![
-            (text("edrefis"), font::color(colors::BLACK),),
             (
-                button(),
-                text("start singleplayer game"),
-                events::on_activate(Action::Singleplayer),
-                AutoFocus,
-                TabIndex(0),
-            ),
-            (
-                row(),
+                column(),
                 spacing(4.),
+                padding(10.),
+                background::color(colors::BLACK.with_alpha(0.85)),
                 children![
+                    (label("edrefis"), font::color(colors::BLACK),),
                     (
                         button(),
-                        text("start multiplayer game"),
-                        events::on_activate(Action::Multiplayer),
-                        TabIndex(1),
+                        text("start singleplayer game"),
+                        events::on_activate(Action::Singleplayer),
+                        AutoFocus,
+                        TabIndex(0),
                     ),
-                    (text("username:"), font::color(colors::SLATE_900),),
                     (
-                        TextInput,
-                        EditableText {
-                            max_characters: Some(16),
-                            visible_width: Some(20.),
-                            allow_newlines: false,
-                            ..default()
-                        },
-                        UsernameInput,
-                        TextCursorStyle::default(),
-                        border::rounded(4.),
-                        border::color(colors::SLATE_500),
-                        border::width(1),
-                        background::color(colors::SLATE_100),
-                        border::shadow(colors::BLACK.with_alpha(0.05), (0., 1.), 0., 2.),
-                        font::color(colors::SLATE_900),
-                        font::size(text_scale(1)),
-                        TabIndex(2),
-                    )
-                ]
+                        row(),
+                        spacing(4.),
+                        children![
+                            (
+                                button(),
+                                text("start multiplayer game"),
+                                events::on_activate(Action::Multiplayer),
+                                TabIndex(1),
+                            ),
+                            (label("username:"), font::color(colors::SLATE_900),),
+                            (text_field(), UsernameInput, TabIndex(2),)
+                        ]
+                    ),
+                    (
+                        button(),
+                        text("settings"),
+                        events::on_activate(Action::Settings),
+                        TabIndex(3),
+                    ),
+                    (
+                        button(),
+                        text("join the discord"),
+                        events::on_activate(Action::Discord),
+                        TabIndex(4),
+                    ),
+                    (
+                        button(),
+                        text("exit"),
+                        events::on_activate(Action::Exit),
+                        TabIndex(5)
+                    ),
+                ],
             ),
             (
-                button(),
-                text("settings"),
-                events::on_activate(Action::Settings),
-                TabIndex(3),
-            ),
-            (
-                button(),
-                text("join the discord"),
-                events::on_activate(Action::Discord),
-                TabIndex(4),
-            ),
-            (
-                button(),
-                text("exit"),
-                events::on_activate(Action::Exit),
-                TabIndex(5)
-            ),
+                width(px(48.)),
+                background::gradient(
+                    FRAC_PI_2,
+                    [
+                        (colors::BLACK.with_alpha(0.85), 0.),
+                        (colors::BLACK.with_alpha(0.77), 25.),
+                        (colors::BLACK.with_alpha(0.53), 50.),
+                        (colors::BLACK.with_alpha(0.19), 75.),
+                        (colors::TRANSPARENT, 100.),
+                    ],
+                ),
+            )
         ],
     ));
 }

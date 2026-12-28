@@ -2649,6 +2649,7 @@ dependencies = [
  "js-sys",
  "lightyear",
  "logic",
+ "smol_str",
  "web-sys",
  "webbrowser",
 ]

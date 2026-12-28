@@ -27,6 +27,7 @@ bevy = { workspace = true, features = [
 bevy_enhanced_input = { workspace = true }
 lightyear = { workspace = true, features = ["client"] }
 webbrowser = "1.2.9"
+smol_str = { workspace = true }
 
 [target.'cfg(target_family = "wasm")'.dependencies]
 bevy = { workspace = true, features = ["webgl2"] }

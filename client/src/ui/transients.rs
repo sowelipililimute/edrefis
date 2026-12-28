@@ -9,6 +9,7 @@ impl TransientlyStylable for BackgroundColor {}
 impl TransientlyStylable for TextColor {}
 impl TransientlyStylable for BoxShadow {}
 impl TransientlyStylable for Outline {}
+impl TransientlyStylable for BackgroundGradient {}
 
 /// Component that holds a transient component for a given state, e.g. "hover background color"
 #[derive(Component)]
