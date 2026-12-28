@@ -35,6 +35,7 @@ enum Action {
     Singleplayer,
     Multiplayer,
     Settings,
+    Discord,
     Exit,
 }
 
@@ -59,6 +60,9 @@ fn update(
         }
         Action::Settings => {
             next_state.set(ClientState::Options);
+        }
+        Action::Discord => {
+            _ = webbrowser::open("https://discord.gg/FsSNvXHGsV");
         }
         Action::Exit => {
             exit.write(AppExit::Success);
@@ -161,9 +165,15 @@ fn setup(mut commands: Commands) {
             ),
             (
                 button(),
+                text("join the discord"),
+                events::on_activate(Action::Discord),
+                TabIndex(4),
+            ),
+            (
+                button(),
                 text("exit"),
                 events::on_activate(Action::Exit),
-                TabIndex(4)
+                TabIndex(5)
             ),
         ],
     ));
