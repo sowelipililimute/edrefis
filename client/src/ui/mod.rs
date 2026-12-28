@@ -13,6 +13,8 @@ mod transients;
 
 pub use plugin::plugin;
 
+use crate::ui::transients::{Stateful, Styled};
+
 /// Runs a function on an entity's Node when inserted as a bundle
 pub fn style(f: impl FnOnce(&mut Node) + Send + Sync + 'static) -> impl Bundle {
     effect::effect(move |entity| {
@@ -87,6 +89,30 @@ pub fn on_press(bundle: impl transients::TransientBundle<transients::Press>) -> 
     bundle.into_transient()
 }
 
+#[derive(Component, Copy, Clone, Default, Eq, PartialEq, Debug)]
+#[component(immutable)]
+pub struct Focused(pub bool);
+
+pub fn on_focus(bundle: impl transients::TransientBundle<transients::Focus>) -> impl Bundle {
+    (bundle.into_transient(), Focused::default())
+}
+
 pub fn text(text: impl Into<String>) -> impl Bundle {
     Text::new(text)
+}
+
+pub fn outline(width: i32, offset: i32, color: impl Into<Color>) -> impl Bundle + Stateful {
+    Styled::new(Outline {
+        width: px(width),
+        offset: px(offset),
+        color: color.into(),
+    })
+}
+
+pub fn outline_none() -> impl Bundle + Stateful {
+    Styled::new(Outline {
+        width: Val::ZERO,
+        offset: Val::ZERO,
+        color: Color::NONE,
+    })
 }

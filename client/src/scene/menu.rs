@@ -3,7 +3,7 @@ use crate::{
     scene::ui::button,
     ui::*,
 };
-use bevy::prelude::*;
+use bevy::{input_focus::AutoFocus, prelude::*};
 use bevy_enhanced_input::prelude::*;
 use lightyear::prelude::*;
 use logic::{
@@ -91,6 +91,7 @@ fn on_pause(
                 button(),
                 text("resume"),
                 events::on_activate(Message::Resume),
+                AutoFocus,
             ));
             if is_ongoing_multiplayer {
                 parent.spawn((

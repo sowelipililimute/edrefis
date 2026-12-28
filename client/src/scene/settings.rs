@@ -1,16 +1,20 @@
 use crate::{
     graphics::assets::{GameControllerAssets, KeyboardAssets},
-    input::KeyBindings,
+    input::{AppInputs, KeyBindings},
     scene::ui::button,
     ui::*,
 };
 use bevy::{
     ecs::relationship::RelatedSpawner,
     input::{ButtonState, gamepad::GamepadButtonStateChangedEvent},
+    input_focus::AutoFocus,
     prelude::*,
     settings::SaveSettingsSync,
 };
-use bevy_enhanced_input::binding::{Binding, mod_keys::ModKeys};
+use bevy_enhanced_input::{
+    binding::{Binding, mod_keys::ModKeys},
+    context::ContextActivity,
+};
 use logic::input::Input;
 
 use crate::state::ClientState;
@@ -26,8 +30,12 @@ pub fn plugin(app: &mut App) {
                     resource_changed::<KeyBindings>
                         .or_else(resource_changed_or_removed::<RebindingInput>),
                 ),
+                resume_app_inputs.run_if(not(resource_exists::<RebindingInput>)),
             ),
         )
+        .add_systems(OnExit(ClientState::Options), |mut commands: Commands| {
+            commands.remove_resource::<RebindingInput>();
+        })
         .add_observer(update);
 }
 
@@ -48,6 +56,7 @@ pub struct InputButton(Input);
 
 fn update(
     event: On<Action>,
+    contexts: Query<Entity, With<ContextActivity<AppInputs>>>,
     mut next_state: ResMut<NextState<ClientState>>,
     mut input: ResMut<KeyBindings>,
     mut commands: Commands,
@@ -67,6 +76,33 @@ fn update(
         }
         Action::Rebind(input) => {
             commands.insert_resource(RebindingInput(*input));
+            for context in &contexts {
+                commands
+                    .entity(context)
+                    .insert(ContextActivity::<AppInputs>::INACTIVE);
+            }
+        }
+    }
+}
+
+fn resume_app_inputs(
+    keys: Res<ButtonInput<KeyCode>>,
+    gamepads: Query<&Gamepad>,
+    contexts: Query<(Entity, &ContextActivity<AppInputs>)>,
+    mut commands: Commands,
+) {
+    let held = keys.get_pressed().next().is_some()
+        || gamepads
+            .iter()
+            .any(|pad| pad.get_pressed().next().is_some());
+    if held {
+        return;
+    }
+    for (context, active) in &contexts {
+        if !**active {
+            commands
+                .entity(context)
+                .insert(ContextActivity::<AppInputs>::ACTIVE);
         }
     }
 }
@@ -248,7 +284,8 @@ fn setup(
                     (
                         button(),
                         text("back to title"),
-                        events::on_activate(Action::Back)
+                        events::on_activate(Action::Back),
+                        AutoFocus,
                     ),
                     (button(), text("save"), events::on_activate(Action::Save)),
                     (

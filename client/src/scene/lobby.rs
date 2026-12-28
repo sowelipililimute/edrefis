@@ -1,4 +1,4 @@
-use bevy::prelude::*;
+use bevy::{input_focus::AutoFocus, prelude::*};
 use lightyear::prelude::{client::*, *};
 use logic::{
     field::FieldSlot,
@@ -47,7 +47,8 @@ fn toggle_menu(
                 (
                     button(),
                     text("start solo"),
-                    events::on_activate(Action::StartSolo)
+                    events::on_activate(Action::StartSolo),
+                    AutoFocus,
                 ),
                 (text("start doubles with:"),),
                 (PlayerList::default(), row(), spacing(4.)),

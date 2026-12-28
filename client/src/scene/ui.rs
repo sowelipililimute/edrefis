@@ -1,5 +1,7 @@
 use crate::ui::*;
-use bevy::{prelude::*, ui_widgets::Button};
+use bevy::{
+    prelude::*, ui::auto_directional_navigation::AutoDirectionalNavigation, ui_widgets::Button,
+};
 
 pub fn spacing_scale(rescale: i32) -> f32 {
     modular(2., 1.25, rescale)
@@ -22,5 +24,8 @@ pub fn button() -> impl Bundle {
         font::size(text_scale(1)),
         on_hover(background::color(colors::SLATE_300)),
         on_press((background::color(colors::SLATE_400), border::shadow_none())),
+        outline_none(),
+        on_focus(outline(2, 0, colors::BLUE_300)),
+        AutoDirectionalNavigation::default(),
     )
 }

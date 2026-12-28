@@ -8,6 +8,7 @@ impl TransientlyStylable for BorderColor {}
 impl TransientlyStylable for BackgroundColor {}
 impl TransientlyStylable for TextColor {}
 impl TransientlyStylable for BoxShadow {}
+impl TransientlyStylable for Outline {}
 
 /// Component that holds a transient component for a given state, e.g. "hover background color"
 #[derive(Component)]
@@ -77,8 +78,13 @@ where
 pub struct Hover;
 /// Transient state for press styles
 pub struct Press;
+/// Transient state for focus styles
+pub struct Focus;
 
 /// Marker trait for bundles that can turn into transient bundles
-pub trait Stateful: TransientBundle<Hover> + TransientBundle<Press> {}
+pub trait Stateful:
+    TransientBundle<Hover> + TransientBundle<Press> + TransientBundle<Focus>
+{
+}
 
 impl<T: TransientlyStylable> Stateful for Styled<T> {}

@@ -1,6 +1,7 @@
 use std::collections::HashMap;
 
 use bevy::{
+    math::CompassOctant,
     prelude::*,
     settings::{ReflectSettingsGroup, SettingsGroup},
 };
@@ -54,6 +55,14 @@ struct NetInput;
 #[action_output(bool)]
 pub struct Pause;
 
+#[derive(InputAction, Component)]
+#[action_output(bool)]
+pub struct MenuMove(pub CompassOctant);
+
+#[derive(InputAction)]
+#[action_output(bool)]
+pub struct MenuActivate;
+
 #[derive(Component)]
 pub struct BoundInput(pub Input);
 
@@ -88,6 +97,7 @@ impl KeyBindings {
             Input::CCW2 => const { &[key(KeyCode::KeyC), pad(GamepadButton::West)] },
             Input::DebugLevel => const { &[key(KeyCode::KeyA)] },
             Input::Start => const { &[key(KeyCode::Enter), pad(GamepadButton::Start)] },
+            Input::Activate => const { &[key(KeyCode::Space), pad(GamepadButton::South)] },
         }
     }
     pub fn default_bindings_wasd(input: Input) -> &'static [Binding] {
@@ -102,6 +112,7 @@ impl KeyBindings {
             Input::CCW2 => const { &[key(KeyCode::Semicolon), pad(GamepadButton::West)] },
             Input::DebugLevel => const { &[key(KeyCode::KeyQ)] },
             Input::Start => const { &[key(KeyCode::Enter), pad(GamepadButton::Start)] },
+            Input::Activate => const { &[key(KeyCode::Space), pad(GamepadButton::South)] },
         }
     }
     pub fn bindings(&self, input: Input) -> &[Binding] {

@@ -117,7 +117,9 @@ fn setup(mut commands: Commands) {
             (
                 button(),
                 text("start singleplayer game"),
-                events::on_activate(Action::Singleplayer)
+                events::on_activate(Action::Singleplayer),
+                AutoFocus,
+                TabIndex(0),
             ),
             (
                 row(),
@@ -126,7 +128,8 @@ fn setup(mut commands: Commands) {
                     (
                         button(),
                         text("start multiplayer game"),
-                        events::on_activate(Action::Multiplayer)
+                        events::on_activate(Action::Multiplayer),
+                        TabIndex(1),
                     ),
                     (text("username:"), font::color(colors::SLATE_900),),
                     (
@@ -146,17 +149,22 @@ fn setup(mut commands: Commands) {
                         border::shadow(colors::BLACK.with_alpha(0.05), (0., 1.), 0., 2.),
                         font::color(colors::SLATE_900),
                         font::size(text_scale(1)),
-                        AutoFocus,
-                        TabIndex(0),
+                        TabIndex(2),
                     )
                 ]
             ),
             (
                 button(),
                 text("settings"),
-                events::on_activate(Action::Settings)
+                events::on_activate(Action::Settings),
+                TabIndex(3),
             ),
-            (button(), text("exit"), events::on_activate(Action::Exit)),
+            (
+                button(),
+                text("exit"),
+                events::on_activate(Action::Exit),
+                TabIndex(4)
+            ),
         ],
     ));
 }

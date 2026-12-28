@@ -4,7 +4,10 @@ mod scene;
 mod state;
 mod ui;
 
-use bevy::{prelude::*, settings::SettingsPlugin};
+use bevy::{
+    input_focus::directional_navigation::DirectionalNavigationPlugin, prelude::*,
+    settings::SettingsPlugin,
+};
 use lightyear::prelude::*;
 use logic::{
     field::field_system,
@@ -28,6 +31,8 @@ fn main() {
     app.insert_resource(Time::<Fixed>::from_duration(tick_duration()));
     app.add_plugins(
         DefaultPlugins
+            .build()
+            .disable::<bevy::ui_widgets::ButtonPlugin>()
             .set(WindowPlugin {
                 primary_window: app_window,
                 ..default()
@@ -47,6 +52,7 @@ fn main() {
     .register_type::<ProfileSettings>()
     .add_plugins(SettingsPlugin::new("cc.blackquill.edrefis"))
     .add_plugins(GameInputPlugin)
+    .add_plugins(DirectionalNavigationPlugin)
     .init_state::<ClientState>()
     .init_resource::<LoadingAssets>()
     .init_resource::<PredictionManager>()
@@ -58,6 +64,7 @@ fn main() {
     .add_plugins(scene::menu::plugin)
     .add_plugins(scene::lobby::plugin)
     .add_plugins(scene::loader::plugin)
+    .add_plugins(scene::directional_navigation::plugin)
     .add_plugins(ui::plugin)
     .add_plugins(graphics::assets::plugin)
     .add_plugins(graphics::background::plugin)

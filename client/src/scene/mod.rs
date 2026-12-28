@@ -1,3 +1,4 @@
+pub mod directional_navigation;
 pub mod game;
 pub mod loader;
 pub mod lobby;
