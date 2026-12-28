@@ -1,0 +1,44 @@
+name: Build web client
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Prepare WebAssembly build
+        id: wasm
+        run: |
+          rustup target add wasm32-unknown-unknown
+          sudo apt-get update
+          sudo apt-get install -y brotli
+          package=$(cargo tree --locked --target wasm32-unknown-unknown -p wasm-bindgen --depth 0 --edges normal)
+          echo "version=${package#wasm-bindgen v}" >> "$GITHUB_OUTPUT"
+
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: just,wasm-bindgen-cli@${{ steps.wasm.outputs.version }}
+
+      - name: Build web client
+        run: npm exec --yes --package=binaryen@123 -- just web-brotli
+
+      - name: Package web client
+        run: |
+          bash .github/package-client-assets.sh target/web
+          cd target/web
+          zip -qr ../../edrefis-client-web.zip . -x '*.d.ts'
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: edrefis-client-web.zip
+          archive: false
+          if-no-files-found: error

@@ -1,5 +1,5 @@
 build-client-wasm:
-    cargo build -p client --profile wasm-release --target wasm32-unknown-unknown --no-default-features
+    cargo build --locked -p client --profile wasm-release --target wasm32-unknown-unknown --no-default-features
 
 wasm-bindgen: build-client-wasm
     rm -f target/web/client.js.br target/web/client_bg.wasm.br
