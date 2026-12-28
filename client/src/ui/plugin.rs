@@ -5,7 +5,7 @@ use bevy::{
     ui::Pressed,
 };
 
-use crate::ui::{Focused, transients::Focus};
+use crate::ui::{Focused, transients::Focus, widgets};
 
 use super::transients::{Base, Hover, Press, Transient, TransientlyStylable};
 
@@ -22,7 +22,8 @@ pub fn plugin(app: &mut App) {
         ),
     )
     .add_observer(on_focus_event::<FocusGained>)
-    .add_observer(on_focus_event::<FocusLost>);
+    .add_observer(on_focus_event::<FocusLost>)
+    .add_plugins(widgets::button::plugin);
 }
 
 fn on_focus_event<T: EntityEvent>(

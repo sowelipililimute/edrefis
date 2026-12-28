@@ -10,6 +10,7 @@ pub mod events;
 pub mod font;
 mod plugin;
 mod transients;
+pub mod widgets;
 
 pub use plugin::plugin;
 
