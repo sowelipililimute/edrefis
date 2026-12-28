@@ -129,7 +129,7 @@ fn rename_input_button(
 fn setup(mut commands: Commands, key_bindings: Res<KeyBindings>) {
     commands
         .spawn((
-            DespawnOnExit(ClientState::Title),
+            DespawnOnExit(ClientState::Options),
             column(),
             spacing(4.),
             padding(10.),
