@@ -4,7 +4,7 @@ use crate::{
         game::ProfileSettings,
         ui::{
             FOREGROUND, HANKEN_BASELINE, LOGO_SIZE, TITLE_TEXT, button, gradient_taper, item_row,
-            label, screen_background, text_field,
+            label, screen_background, text_field, title,
         },
     },
     state::NetworkState,
@@ -137,7 +137,7 @@ fn setup(mut commands: Commands, assets: Res<TitleAssets>) {
                                     node.margin.top = px(TITLE_TEXT * HANKEN_BASELINE - LOGO_SIZE);
                                 }),
                             ),
-                            (label("edrefis"), font::bold(), font::size(TITLE_TEXT)),
+                            (title("edrefis")),
                         ]
                     ),
                     (

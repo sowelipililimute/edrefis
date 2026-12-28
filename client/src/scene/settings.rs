@@ -1,7 +1,7 @@
 use crate::{
-    graphics::assets::{GameControllerAssets, KeyboardAssets},
+    graphics::assets::{GameControllerAssets, KeyboardAssets, TitleAssets},
     input::{AppInputs, KeyBindings},
-    scene::ui::button,
+    scene::ui::{button, gradient_taper, header, item_padding, item_row, label, screen_background},
     ui::*,
 };
 use bevy::{
@@ -241,64 +241,80 @@ fn setup(
     key_bindings: Res<KeyBindings>,
     keyboard: Res<KeyboardAssets>,
     controller: Res<GameControllerAssets>,
+    assets: Res<TitleAssets>,
 ) {
     commands
         .spawn((
             DespawnOnExit(ClientState::Options),
-            column(),
-            spacing(4.),
-            padding(10.),
+            row(),
             style(|node| {
                 node.width = Val::Vw(100.);
                 node.height = Val::Vh(100.);
             }),
-            background::color(colors::WHITE),
+            row(),
+            background::image(assets.title.clone()),
         ))
         .with_children(|parent| {
-            parent.spawn((text("settings"), font::color(colors::BLACK)));
             parent
-                .spawn((
-                    grid_columns([GridTrack::min_content(), GridTrack::max_content()]),
-                    spacing(8.),
-                ))
-                .with_children(|grid| {
-                    for input in Input::ALL {
-                        grid.spawn((text(format!("{input:?}")), font::color(colors::BLACK)));
-                        grid.spawn((
-                            button(),
-                            spacing(4.),
-                            node_content(
-                                Content::Keybindings(key_bindings.bindings(input)),
-                                &keyboard,
-                                &controller,
+                .spawn((column(), spacing(4.), screen_background()))
+                .with_children(|parent| {
+                    parent.spawn(header("settings"));
+                    parent
+                        .spawn((
+                            grid_columns([GridTrack::min_content(), GridTrack::fr(1.)]),
+                            spacing_xy(0., 4.),
+                        ))
+                        .with_children(|grid| {
+                            grid.spawn(item_row((
+                                label(format!("action")),
+                                font::bold(),
+                                item_padding(),
+                            )));
+                            grid.spawn(item_row((
+                                label(format!("binding")),
+                                font::bold(),
+                                item_padding(),
+                            )));
+
+                            for input in Input::ALL {
+                                grid.spawn(item_row((label(format!("{input:?}")), item_padding())));
+                                grid.spawn(item_row((
+                                    button(),
+                                    spacing(4.),
+                                    node_content(
+                                        Content::Keybindings(key_bindings.bindings(input)),
+                                        &keyboard,
+                                        &controller,
+                                    ),
+                                    events::on_activate(Action::Rebind(input)),
+                                    InputButton(input),
+                                )));
+                            }
+                        });
+                    parent.spawn((
+                        row(),
+                        spacing(4.),
+                        children![
+                            (
+                                button(),
+                                text("back to title"),
+                                events::on_activate(Action::Back),
+                                AutoFocus,
                             ),
-                            events::on_activate(Action::Rebind(input)),
-                            InputButton(input),
-                        ));
-                    }
+                            (button(), text("save"), events::on_activate(Action::Save)),
+                            (
+                                button(),
+                                text("reset (arrow)"),
+                                events::on_activate(Action::ResetArrow)
+                            ),
+                            (
+                                button(),
+                                text("reset (wasd)"),
+                                events::on_activate(Action::ResetWasd)
+                            ),
+                        ],
+                    ));
                 });
-            parent.spawn((
-                row(),
-                spacing(4.),
-                children![
-                    (
-                        button(),
-                        text("back to title"),
-                        events::on_activate(Action::Back),
-                        AutoFocus,
-                    ),
-                    (button(), text("save"), events::on_activate(Action::Save)),
-                    (
-                        button(),
-                        text("reset (arrow)"),
-                        events::on_activate(Action::ResetArrow)
-                    ),
-                    (
-                        button(),
-                        text("reset (wasd)"),
-                        events::on_activate(Action::ResetWasd)
-                    ),
-                ],
-            ));
+            parent.spawn(gradient_taper());
         });
 }

@@ -100,6 +100,13 @@ pub fn spacing(px: f32) -> impl Bundle {
     })
 }
 
+pub fn spacing_xy(x: f32, y: f32) -> impl Bundle {
+    style(move |node| {
+        node.row_gap = Val::Px(y);
+        node.column_gap = Val::Px(x);
+    })
+}
+
 pub fn modular(normal: f32, ratio: f32, rescale: i32) -> f32 {
     if rescale == 0 {
         normal

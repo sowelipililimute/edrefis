@@ -31,6 +31,14 @@ pub fn label(content: impl Into<String>) -> impl Bundle {
     )
 }
 
+pub fn title(content: impl Into<String>) -> impl Bundle {
+    (label(content), font::bold(), font::size(TITLE_TEXT))
+}
+
+pub fn header(content: impl Into<String>) -> impl Bundle {
+    (label(content), font::bold(), font::size(text_scale(6)))
+}
+
 pub fn text_field() -> impl Bundle {
     (
         TextInput,
@@ -54,7 +62,7 @@ pub fn text_field() -> impl Bundle {
 pub fn button() -> impl Bundle {
     (
         Button::default(),
-        padding_xy(spacing_scale(4), spacing_scale(3)),
+        item_padding(),
         font::color(FOREGROUND),
         font::size(text_scale(3)),
         background::color(colors::TRANSPARENT),
@@ -98,4 +106,8 @@ pub fn gradient_taper() -> impl Bundle {
             ],
         ),
     )
+}
+
+pub fn item_padding() -> impl Bundle {
+    padding_xy(spacing_scale(4), spacing_scale(3))
 }
