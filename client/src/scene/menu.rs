@@ -1,6 +1,6 @@
 use crate::{
     input::{AppInputs, BoundInput, KeyBindings, Pause},
-    scene::ui::button,
+    scene::ui::{button, gradient_taper, header, item_row, screen_background},
     ui::*,
 };
 use bevy::{input_focus::AutoFocus, prelude::*};
@@ -76,31 +76,38 @@ fn on_pause(
     commands
         .spawn((
             DespawnOnExit(PauseState::Paused),
-            column(),
-            spacing(4.),
-            padding(10.),
             style(|node| {
                 node.width = Val::Vw(100.);
                 node.height = Val::Vh(100.);
             }),
-            background::color(colors::BLACK.with_alpha(0.4)),
+            row(),
+            background::color(colors::BLACK.with_alpha(0.5)),
         ))
         .with_children(|parent| {
-            parent.spawn((text("menu"), font::color(colors::WHITE)));
-            parent.spawn((
-                button(),
-                text("resume"),
-                events::on_activate(Message::Resume),
-                AutoFocus,
-            ));
-            if is_ongoing_multiplayer {
-                parent.spawn((
-                    button(),
-                    text("end game"),
-                    events::on_activate(Message::EndGame),
-                ));
-            }
-            parent.spawn((button(), text("exit"), events::on_activate(Message::Exit)));
+            parent
+                .spawn((column(), spacing(4.), screen_background()))
+                .with_children(|parent| {
+                    parent.spawn(header("menu"));
+                    parent.spawn(item_row((
+                        button(),
+                        text("resume"),
+                        events::on_activate(Message::Resume),
+                        AutoFocus,
+                    )));
+                    if is_ongoing_multiplayer {
+                        parent.spawn(item_row((
+                            button(),
+                            text("end game"),
+                            events::on_activate(Message::EndGame),
+                        )));
+                    }
+                    parent.spawn(item_row((
+                        button(),
+                        text("exit"),
+                        events::on_activate(Message::Exit),
+                    )));
+                });
+            parent.spawn(gradient_taper());
         });
 }
 
