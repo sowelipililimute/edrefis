@@ -1,5 +1,11 @@
-use crate::{input::KeyBindings, scene::ui::button, ui::*};
+use crate::{
+    graphics::assets::{GameControllerAssets, KeyboardAssets},
+    input::KeyBindings,
+    scene::ui::button,
+    ui::*,
+};
 use bevy::{
+    ecs::relationship::RelatedSpawner,
     input::{ButtonState, gamepad::GamepadButtonStateChangedEvent},
     prelude::*,
     settings::SaveSettingsSync,
@@ -100,33 +106,106 @@ fn on_gamepad_press(
     }
 }
 
-fn input_string(key_bindings: &KeyBindings, input: Input) -> String {
-    key_bindings
-        .bindings(input)
-        .iter()
-        .map(|it| it.to_string())
-        .collect::<Vec<_>>()
-        .join(", ")
+fn input_icon(
+    keyboard: &Res<KeyboardAssets>,
+    controller: &Res<GameControllerAssets>,
+    binding: &Binding,
+) -> Option<Handle<Image>> {
+    match binding {
+        Binding::Keyboard { key, .. } => keyboard.images.get(key).cloned(),
+        Binding::GamepadButton(gamepad_button) => controller.xbox.get(gamepad_button).cloned(),
+        _ => None,
+    }
+}
+
+enum Content<'a> {
+    Rebinding,
+    Keybindings(&'a [Binding]),
+}
+
+fn node_content(
+    content: Content,
+    keyboard: &Res<KeyboardAssets>,
+    controller: &Res<GameControllerAssets>,
+) -> impl Bundle {
+    let icons: Option<Vec<_>> = match content {
+        Content::Rebinding => None,
+        Content::Keybindings(bindings) => Some(
+            bindings
+                .into_iter()
+                .filter_map(|b| input_icon(keyboard, controller, b))
+                .collect(),
+        ),
+    };
+
+    Children::spawn(SpawnWith(
+        move |parent: &mut RelatedSpawner<ChildOf>| match icons {
+            None => {
+                parent.spawn(text("rebinding..."));
+            }
+            Some(icons) => {
+                for icon in icons {
+                    parent.spawn((
+                        ImageNode::new(icon),
+                        Node {
+                            width: px(48),
+                            height: px(48),
+                            ..default()
+                        },
+                    ));
+                }
+            }
+        },
+    ))
+}
+
+fn set_content(
+    commands: &mut EntityCommands,
+    content: Content,
+    keyboard: &Res<KeyboardAssets>,
+    controller: &Res<GameControllerAssets>,
+) {
+    commands
+        .despawn_children()
+        .insert(node_content(content, keyboard, controller));
 }
 
 fn rename_input_button(
-    mut buttons: Query<(&mut Text, &InputButton)>,
+    mut buttons: Query<(Entity, &InputButton)>,
     rebinding_input: Option<Res<RebindingInput>>,
     key_bindings: Res<KeyBindings>,
+    keyboard: Res<KeyboardAssets>,
+    controller: Res<GameControllerAssets>,
+    mut commands: Commands,
 ) {
-    for (mut text, input) in &mut buttons {
+    for (entity, input) in &mut buttons {
         match rebinding_input {
             Some(ref res) if res.0 == input.0 => {
-                text.0 = "rebinding...".into();
+                set_content(
+                    &mut commands.entity(entity),
+                    Content::Rebinding,
+                    &keyboard,
+                    &controller,
+                );
             }
             _ => {
-                text.0 = input_string(&key_bindings, input.0);
+                set_content(
+                    &mut commands.entity(entity),
+                    Content::Keybindings(&key_bindings.bindings(input.0)),
+                    &keyboard,
+                    &controller,
+                );
             }
         }
     }
 }
 
-fn setup(mut commands: Commands, key_bindings: Res<KeyBindings>) {
+fn setup(
+    mut commands: Commands,
+    key_bindings: Res<KeyBindings>,
+    keyboard: Res<KeyboardAssets>,
+    controller: Res<GameControllerAssets>,
+) {
     commands
         .spawn((
             DespawnOnExit(ClientState::Options),
@@ -151,7 +230,12 @@ fn setup(mut commands: Commands, key_bindings: Res<KeyBindings>) {
                         grid.spawn((text(format!("{input:?}")), font::color(colors::BLACK)));
                         grid.spawn((
                             button(),
-                            text(input_string(&key_bindings, input)),
+                            spacing(4.),
+                            node_content(
+                                Content::Keybindings(key_bindings.bindings(input)),
+                                &keyboard,
+                                &controller,
+                            ),
                             events::on_activate(Action::Rebind(input)),
                             InputButton(input),
                         ));
