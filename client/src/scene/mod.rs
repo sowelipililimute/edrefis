@@ -6,4 +6,5 @@ pub mod menu;
 pub mod seats;
 pub mod settings;
 pub mod title;
+pub mod toast;
 pub mod ui;

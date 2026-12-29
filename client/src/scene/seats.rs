@@ -4,16 +4,16 @@ use bevy::{
 };
 use bevy_enhanced_input::prelude::*;
 
+use crate::scene::{toast::ToastCommands, ui::label};
+
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 pub struct Seat {
     pub id: u8,
     pub device: SeatDevice,
 }
 
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SeatDevice {
-    #[default]
-    Any,
     Keyboard,
     Pad(Entity),
     Waiting,
@@ -22,17 +22,26 @@ pub enum SeatDevice {
 impl SeatDevice {
     pub fn allows(self, binding: &Binding) -> bool {
         match binding {
-            Binding::Keyboard { .. } => matches!(self, Self::Any | Self::Keyboard),
-            Binding::GamepadButton { .. } => matches!(self, Self::Any | Self::Pad(_)),
+            Binding::Keyboard { .. } => matches!(self, Self::Keyboard),
+            Binding::GamepadButton { .. } => matches!(self, Self::Pad(_)),
             _ => false,
         }
     }
 
     pub fn gamepad(self) -> GamepadDevice {
         match self {
-            Self::Any => GamepadDevice::Any,
             Self::Pad(pad) => GamepadDevice::Single(pad),
             Self::Keyboard | Self::Waiting => GamepadDevice::None,
+        }
+    }
+
+    pub fn label(self, names: &Query<&Name>) -> String {
+        match self {
+            Self::Keyboard => "Keyboard".into(),
+            Self::Pad(pad) => names
+                .get(pad)
+                .map_or_else(|_| "Controller".into(), |name| name.to_string()),
+            Self::Waiting => "Disconnected".into(),
         }
     }
 }
@@ -45,6 +54,7 @@ pub fn plugin(app: &mut App) {
 
 fn claim_or_spawn(
     seats: &mut Query<(Entity, &mut Seat)>,
+    names: &Query<&Name>,
     device: SeatDevice,
     commands: &mut Commands,
 ) -> Option<Entity> {
@@ -58,14 +68,25 @@ fn claim_or_spawn(
         .min_by_key(|held| held.1.id)
     {
         held.device = device;
+        commands.spawn_toast(label(format!(
+            "Player {} reconnected as {}",
+            held.id,
+            held.device.label(names),
+        )));
         return Some(entity);
     }
 
     let id = (0..=u8::MAX).find(|id| seats.iter().all(|seat| seat.1.id != *id))?;
+    commands.spawn_toast(label(format!(
+        "Player {} joined as {}",
+        id,
+        device.label(names),
+    )));
     Some(commands.spawn(Seat { id, device }).id())
 }
 
 fn join_with_pad(
+    names: Query<&Name>,
     mut events: MessageReader<GamepadButtonStateChangedEvent>,
     mut seats: Query<(Entity, &mut Seat)>,
     mut commands: Commands,
@@ -75,11 +96,17 @@ fn join_with_pad(
             continue;
         }
 
-        claim_or_spawn(&mut seats, SeatDevice::Pad(event.entity), &mut commands);
+        claim_or_spawn(
+            &mut seats,
+            &names,
+            SeatDevice::Pad(event.entity),
+            &mut commands,
+        );
     }
 }
 
 fn join_with_keyboard(
+    names: Query<&Name>,
     keys: Res<ButtonInput<KeyCode>>,
     mut seats: Query<(Entity, &mut Seat)>,
     mut commands: Commands,
@@ -88,13 +115,14 @@ fn join_with_keyboard(
         return;
     }
 
-    claim_or_spawn(&mut seats, SeatDevice::Keyboard, &mut commands);
+    claim_or_spawn(&mut seats, &names, SeatDevice::Keyboard, &mut commands);
 }
 
-fn on_pad_lost(pad: On<Remove<Gamepad>>, mut seats: Query<&mut Seat>) {
+fn on_pad_lost(pad: On<Remove<Gamepad>>, mut seats: Query<&mut Seat>, mut commands: Commands) {
     for mut seat in &mut seats {
         if seat.device == SeatDevice::Pad(pad.entity) {
             seat.device = SeatDevice::Waiting;
+            commands.spawn_toast(label(format!("Player {} disconnected", seat.id)));
         }
     }
 }

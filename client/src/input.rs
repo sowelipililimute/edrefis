@@ -228,17 +228,19 @@ fn refresh_player_bindings(
         let changed = key_bindings.is_changed()
             || changed_players.contains(player)
             || seat.as_ref().is_some_and(|seat| seat.is_changed());
+        let Some(seat) = seat.as_ref() else {
+            continue;
+        };
         if !changed {
             continue;
         }
 
-        let device = seat.map_or(SeatDevice::Any, |seat| seat.device);
-        commands.entity(player).insert(device.gamepad());
+        commands.entity(player).insert(seat.device.gamepad());
 
         rebuild_bindings(
             &mut commands,
             actions.iter_many(player_actions).flatten(),
-            device,
+            seat.device,
             &key_bindings,
         );
     }
