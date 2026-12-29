@@ -8,7 +8,7 @@ use crate::{
         },
     },
     state::NetworkState,
-    ui::*,
+    ui::{events::Activated, *},
 };
 use bevy::{
     input_focus::{AutoFocus, tab_navigation::TabIndex},
@@ -32,7 +32,7 @@ pub fn plugin(app: &mut App) {
         .add_observer(on_username_input_change);
 }
 
-#[derive(Event, Clone, Debug)]
+#[derive(Clone, Debug)]
 enum Action {
     Singleplayer,
     Multiplayer,
@@ -48,12 +48,12 @@ struct PendingGame(NetworkState);
 struct UsernameInput;
 
 fn update(
-    event: On<Action>,
+    event: On<Activated<Action>>,
     mut next_state: ResMut<NextState<ClientState>>,
     mut exit: MessageWriter<AppExit>,
     mut commands: Commands,
 ) {
-    match event.event() {
+    match event.event().message {
         Action::Singleplayer => {
             commands.insert_resource(PendingGame(NetworkState::Singleplayer));
         }

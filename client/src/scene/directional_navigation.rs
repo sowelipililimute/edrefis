@@ -3,7 +3,6 @@ use bevy::{
     math::CompassOctant,
     prelude::*,
     ui::auto_directional_navigation::{AutoDirectionalNavigation, AutoDirectionalNavigator},
-    ui_widgets::Activate,
 };
 use bevy_enhanced_input::prelude::*;
 use logic::input::Input;
@@ -11,6 +10,7 @@ use logic::input::Input;
 use crate::{
     input::{BoundInput, MenuActivate, MenuMove},
     scene::seats::Seat,
+    ui::events::Activate,
 };
 
 pub fn plugin(app: &mut App) {
@@ -91,7 +91,7 @@ fn on_fire_menu_move(
 }
 
 fn on_fire_menu_activate(
-    _event: On<Complete<MenuActivate>>,
+    event: On<Complete<MenuActivate>>,
     input_focus: Res<InputFocus>,
     mut commands: Commands,
 ) {
@@ -99,5 +99,8 @@ fn on_fire_menu_activate(
         return;
     };
 
-    commands.trigger(Activate { entity: focused });
+    commands.trigger(Activate {
+        triggered: focused,
+        activator: Some(event.context),
+    });
 }

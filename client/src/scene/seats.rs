@@ -1,15 +1,50 @@
 use bevy::{
+    ecs::system::SystemParam,
     input::{ButtonState, gamepad::GamepadButtonStateChangedEvent},
     prelude::*,
 };
 use bevy_enhanced_input::prelude::*;
+use lightyear::prelude::Controlled;
+use logic::profile::{Profile, SeatId};
 
-use crate::scene::{toast::ToastCommands, ui::label};
+use crate::{
+    scene::{toast::ToastCommands, ui::label},
+    ui::events::Activated,
+};
 
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 pub struct Seat {
-    pub id: u8,
+    pub id: SeatId,
     pub device: SeatDevice,
+}
+
+#[derive(SystemParam)]
+pub struct SeatLookuper<'w, 's> {
+    q_seats: Query<'w, 's, &'static Seat>,
+    q_players: Query<'w, 's, (Entity, &'static Profile), With<Controlled>>,
+}
+
+impl<'w, 's> SeatLookuper<'w, 's> {
+    pub fn look_up_local<M: Send + Sync>(&self, activated: &Activated<M>) -> Option<&Seat> {
+        activated
+            .activator
+            .and_then(|it| self.q_seats.get(it).ok())
+            .or_else(|| {
+                self.q_seats
+                    .iter()
+                    .find(|seat| seat.device == SeatDevice::Keyboard)
+            })
+    }
+    pub fn look_up_net<M: Send + Sync>(
+        &self,
+        activated: &Activated<M>,
+    ) -> Option<(Entity, &Profile)> {
+        self.look_up_local(activated).and_then(|me| {
+            self.q_players
+                .iter()
+                .find(|(_, player)| player.seat == me.id)
+        })
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -70,19 +105,26 @@ fn claim_or_spawn(
         held.device = device;
         commands.spawn_toast(label(format!(
             "Player {} reconnected as {}",
-            held.id,
+            held.id.0,
             held.device.label(names),
         )));
         return Some(entity);
     }
 
-    let id = (0..=u8::MAX).find(|id| seats.iter().all(|seat| seat.1.id != *id))?;
+    let id = (0..=u8::MAX).find(|id| seats.iter().all(|seat| seat.1.id.0 != *id))?;
     commands.spawn_toast(label(format!(
         "Player {} joined as {}",
         id,
         device.label(names),
     )));
-    Some(commands.spawn(Seat { id, device }).id())
+    Some(
+        commands
+            .spawn(Seat {
+                id: SeatId(id),
+                device,
+            })
+            .id(),
+    )
 }
 
 fn join_with_pad(
@@ -122,7 +164,7 @@ fn on_pad_lost(pad: On<Remove<Gamepad>>, mut seats: Query<&mut Seat>, mut comman
     for mut seat in &mut seats {
         if seat.device == SeatDevice::Pad(pad.entity) {
             seat.device = SeatDevice::Waiting;
-            commands.spawn_toast(label(format!("Player {} disconnected", seat.id)));
+            commands.spawn_toast(label(format!("Player {} disconnected", seat.id.0)));
         }
     }
 }

@@ -3,8 +3,8 @@ use bevy::{
     settings::{ReflectSettingsGroup, SaveSettingsSync, SettingsGroup},
 };
 use logic::{
-    field::{FieldSlotOf, field_bundle, field_slot_bundle},
-    profile::{Profile, ProfileChannel},
+    field::{FieldSlot, FieldSlotOf, field_bundle, field_slot_bundle},
+    profile::{Join, Profile, ProfileChannel, SlotPlayer},
 };
 
 use bevy_enhanced_input::prelude::*;
@@ -12,7 +12,7 @@ use lightyear::prelude::{client::*, *};
 
 use crate::{
     input::{MenuActivate, PlayerSeat, SeatPlayer},
-    scene::ui::header,
+    scene::{seats::Seat, ui::header},
     state::NetworkState,
 };
 
@@ -34,11 +34,12 @@ pub fn plugin(app: &mut App) {
         .add_systems(OnEnter(NetworkState::Multiplayer), on_multiplayer)
         .add_systems(
             Update,
-            check_fallback.run_if(in_state(NetworkState::Multiplayer)),
+            (check_fallback, link_online_slots).run_if(in_state(NetworkState::Multiplayer)),
         )
         .add_observer(on_connected)
         .add_observer(on_disconnect)
-        .add_observer(on_start_singleplayer.run_if(in_state(NetworkState::Singleplayer)));
+        .add_observer(on_start_singleplayer.run_if(in_state(NetworkState::Singleplayer)))
+        .add_observer(on_local_seat_added);
 }
 
 #[derive(Component)]
@@ -202,14 +203,51 @@ fn check_fallback(
     }
 }
 
+fn link_online_slots(
+    slots: Query<(Entity, &SlotPlayer), (With<Controlled>, With<FieldSlot>, Without<PlayerSeat>)>,
+    players: Query<&Profile>,
+    seats: Query<(Entity, &Seat)>,
+    mut commands: Commands,
+) {
+    for (slot, player) in &slots {
+        let Ok(id) = players.get(player.0) else {
+            continue;
+        };
+        if let Some((seat, _)) = seats.iter().find(|(_, seat)| seat.id == id.seat) {
+            commands.entity(slot).insert(PlayerSeat(seat));
+        }
+    }
+}
+
 fn on_connected(
     client: On<Add<Connected>>,
-    mut clients: Query<(&mut Visibility, &mut MessageSender<Profile>), With<RawClient>>,
+    mut clients: Query<(&mut Visibility, &mut MessageSender<Join>), With<RawClient>>,
     profile: Res<ProfileSettings>,
+    seats: Query<&Seat>,
 ) {
     if let Ok((mut visibility, mut sender)) = clients.get_mut(client.entity) {
         *visibility = Visibility::Hidden;
-        sender.send::<ProfileChannel>(Profile {
+        for seat in &seats {
+            sender.send::<ProfileChannel>(Join {
+                seat: seat.id,
+                username: profile.username.clone(),
+            });
+        }
+    }
+}
+
+fn on_local_seat_added(
+    added: On<Add<Seat>>,
+    seats: Query<&Seat>,
+    mut clients: Query<&mut MessageSender<Join>, (With<RawClient>, With<Connected>)>,
+    profile: Res<ProfileSettings>,
+) {
+    let Ok(seat) = seats.get(added.entity) else {
+        return;
+    };
+    for mut sender in &mut clients {
+        sender.send::<ProfileChannel>(Join {
+            seat: seat.id,
             username: profile.username.clone(),
         });
     }

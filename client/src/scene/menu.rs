@@ -1,10 +1,10 @@
 use crate::{
     input::{BoundInput, Pause},
     scene::{
-        seats::Seat,
+        seats::{Seat, SeatLookuper},
         ui::{button, gradient_taper, header, item_row, screen_background},
     },
-    ui::*,
+    ui::{events::Activated, *},
 };
 use bevy::{input_focus::AutoFocus, prelude::*};
 use bevy_enhanced_input::prelude::*;
@@ -28,7 +28,7 @@ pub fn plugin(app: &mut App) {
         .add_observer(on_game_ended);
 }
 
-#[derive(Event, Clone, Debug)]
+#[derive(Clone, Debug)]
 pub enum Message {
     Resume,
     Exit,
@@ -36,16 +36,20 @@ pub enum Message {
 }
 
 pub fn action(
-    on: On<Message>,
+    on: On<Activated<Message>>,
     mut pause_state: ResMut<NextState<PauseState>>,
     mut game_state: ResMut<NextState<ClientState>>,
     client: Option<Single<&mut MessageSender<EndGame>>>,
+    lookuper: SeatLookuper,
 ) {
-    match (on.event(), client) {
+    match (&on.event().message, client) {
         (Message::Resume, _) => pause_state.set(PauseState::Running),
         (Message::Exit, _) => game_state.set(ClientState::Title),
         (Message::EndGame, Some(mut sender)) => {
-            sender.send::<ProfileChannel>(EndGame);
+            let Some((me, _)) = lookuper.look_up_net(&on) else {
+                return;
+            };
+            sender.send::<ProfileChannel>(EndGame { me });
         }
         (Message::EndGame, None) => {}
     }

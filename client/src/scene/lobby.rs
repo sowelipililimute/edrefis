@@ -1,11 +1,12 @@
 use bevy::{input_focus::AutoFocus, prelude::*};
 use lightyear::prelude::{client::*, *};
-use logic::{
-    field::FieldSlot,
-    profile::{Profile, ProfileChannel, SlotPlayer, StartDoubles, StartSolo},
-};
+use logic::profile::{Profile, ProfileChannel, SlotPlayer, StartDoubles, StartSolo};
 
-use crate::{scene::ui::button, state::NetworkState, ui::*};
+use crate::{
+    scene::{seats::SeatLookuper, ui::button},
+    state::NetworkState,
+    ui::{events::Activated, *},
+};
 
 #[derive(Component)]
 struct LobbyMenu;
@@ -13,7 +14,7 @@ struct LobbyMenu;
 #[derive(Component, Default)]
 struct PlayerList(Vec<(String, Entity)>);
 
-#[derive(Event, Clone, Debug)]
+#[derive(Clone, Debug)]
 enum Action {
     StartSolo,
     StartDoubles(Entity),
@@ -30,12 +31,14 @@ pub fn plugin(app: &mut App) {
 }
 
 fn toggle_menu(
-    me: Query<(), (With<Controlled>, With<Profile>)>,
-    my_slot: Query<(), (With<Controlled>, With<FieldSlot>)>,
+    mine: Query<Entity, (With<Controlled>, With<Profile>)>,
+    slots: Query<&SlotPlayer>,
     menus: Query<Entity, With<LobbyMenu>>,
     mut commands: Commands,
 ) {
-    let wanted = !me.is_empty() && my_slot.is_empty();
+    let wanted = mine
+        .iter()
+        .any(|player| !slots.iter().any(|slot| slot.0 == player));
     if wanted && menus.is_empty() {
         commands.spawn((
             LobbyMenu,
@@ -61,16 +64,26 @@ fn toggle_menu(
     }
 }
 
+fn seat_label(profile: &Profile) -> String {
+    match profile.seat.0 {
+        0 => profile.username.clone(),
+        seat => format!("{} ({})", profile.username, seat + 1),
+    }
+}
+
 fn update_player_list(
-    players: Query<(Entity, &Profile), Without<Controlled>>,
+    players: Query<(Entity, &Profile, Has<Controlled>)>,
     slots: Query<&SlotPlayer>,
     mut lists: Query<(Entity, &mut PlayerList)>,
     mut commands: Commands,
 ) {
+    let local_seats = players.iter().filter(|(_, _, local)| *local).count();
+
     let mut free: Vec<(String, Entity)> = players
         .iter()
-        .filter(|(player, _)| !slots.iter().any(|slot| slot.0 == *player))
-        .map(|(player, profile)| (profile.username.clone(), player))
+        .filter(|(_, _, local)| !local || local_seats > 1)
+        .filter(|(player, ..)| !slots.iter().any(|slot| slot.0 == *player))
+        .map(|(player, profile, _)| (seat_label(profile), player))
         .collect();
     free.sort();
 
@@ -95,7 +108,7 @@ fn update_player_list(
 }
 
 fn on_action(
-    action: On<Action>,
+    action: On<Activated<Action>>,
     mut client: Single<
         (
             &mut MessageSender<StartSolo>,
@@ -103,9 +116,16 @@ fn on_action(
         ),
         With<RawClient>,
     >,
+    lookuper: SeatLookuper,
 ) {
-    match action.event() {
-        Action::StartSolo => client.0.send::<ProfileChannel>(StartSolo),
-        Action::StartDoubles(entity) => client.1.send::<ProfileChannel>(StartDoubles(*entity)),
+    let Some((me, _)) = lookuper.look_up_net(&action) else {
+        return;
+    };
+
+    match action.event().message {
+        Action::StartSolo => client.0.send::<ProfileChannel>(StartSolo { me }),
+        Action::StartDoubles(opponent) => client
+            .1
+            .send::<ProfileChannel>(StartDoubles { me, opponent }),
     }
 }

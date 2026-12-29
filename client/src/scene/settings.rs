@@ -5,7 +5,7 @@ use crate::{
         seats::Seat,
         ui::{button, gradient_taper, header, item_padding, item_row, label, screen_background},
     },
-    ui::*,
+    ui::{events::Activated, *},
 };
 use bevy::{
     ecs::relationship::RelatedSpawner,
@@ -42,7 +42,7 @@ pub fn plugin(app: &mut App) {
         .add_observer(update);
 }
 
-#[derive(Event, Clone, Debug)]
+#[derive(Clone, Debug)]
 enum Action {
     Back,
     Save,
@@ -58,13 +58,13 @@ pub struct RebindingInput(Input);
 pub struct InputButton(Input);
 
 fn update(
-    event: On<Action>,
+    event: On<Activated<Action>>,
     contexts: Query<Entity, With<ContextActivity<Seat>>>,
     mut next_state: ResMut<NextState<ClientState>>,
     mut input: ResMut<KeyBindings>,
     mut commands: Commands,
 ) {
-    match event.event() {
+    match event.event().message {
         Action::Back => {
             next_state.set(ClientState::Title);
         }
@@ -78,7 +78,7 @@ fn update(
             input.reset_to(KeyBindings::default_bindings_wasd);
         }
         Action::Rebind(input) => {
-            commands.insert_resource(RebindingInput(*input));
+            commands.insert_resource(RebindingInput(input));
             for context in &contexts {
                 commands
                     .entity(context)

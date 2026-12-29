@@ -6,7 +6,7 @@ use lightyear::prelude::{input::native::InputPlugin, *};
 use crate::{
     field::{Field, FieldSlot, FieldSlotOf, FieldState, Level, NextPiece, SlotState},
     input::{FrameInputs, InputState},
-    profile::{EndGame, Profile, ProfileChannel, SlotPlayer, StartDoubles, StartSolo},
+    profile::{EndGame, Join, Profile, ProfileChannel, SlotPlayer, StartDoubles, StartSolo},
     randomizer::Randomizer,
     well::Well,
 };
@@ -47,14 +47,16 @@ impl Plugin for ProtocolPlugin {
             ..default()
         })
         .add_direction(NetworkDirection::ClientToServer);
-        app.register_message::<Profile>()
+        app.register_message::<Join>()
             .add_direction(NetworkDirection::ClientToServer);
         app.register_message::<StartSolo>()
-            .add_direction(NetworkDirection::ClientToServer);
+            .add_direction(NetworkDirection::ClientToServer)
+            .add_map_entities();
         app.register_message::<StartDoubles>()
             .add_direction(NetworkDirection::ClientToServer)
             .add_map_entities();
         app.register_message::<EndGame>()
-            .add_direction(NetworkDirection::ClientToServer);
+            .add_direction(NetworkDirection::ClientToServer)
+            .add_map_entities();
     }
 }
