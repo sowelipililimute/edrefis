@@ -13,7 +13,7 @@ use lightyear::prelude::{client::*, *};
 use crate::{
     input::{MenuActivate, PlayerSeat, SeatPlayer},
     scene::{seats::Seat, ui::header},
-    state::NetworkState,
+    state::SessionState,
 };
 
 const HOST: &str = "edrefis.blackquill.cc:8088";
@@ -30,15 +30,15 @@ pub struct ProfileSettings {
 }
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(OnEnter(NetworkState::Singleplayer), on_singleplayer)
-        .add_systems(OnEnter(NetworkState::Multiplayer), on_multiplayer)
+    app.add_systems(OnEnter(SessionState::Local), on_singleplayer)
+        .add_systems(OnEnter(SessionState::Online), on_multiplayer)
         .add_systems(
             Update,
-            (check_fallback, link_online_slots).run_if(in_state(NetworkState::Multiplayer)),
+            (check_fallback, link_online_slots).run_if(in_state(SessionState::Online)),
         )
         .add_observer(on_connected)
         .add_observer(on_disconnect)
-        .add_observer(on_start_singleplayer.run_if(in_state(NetworkState::Singleplayer)))
+        .add_observer(on_start_singleplayer.run_if(in_state(SessionState::Local)))
         .add_observer(on_local_seat_added);
 }
 
@@ -48,7 +48,7 @@ struct StartPrompt;
 fn on_singleplayer(mut commands: Commands) {
     commands.spawn((
         StartPrompt,
-        DespawnOnExit(NetworkState::Singleplayer),
+        DespawnOnExit(SessionState::Local),
         Node {
             width: percent(100),
             height: percent(100),
@@ -77,7 +77,7 @@ fn on_start_singleplayer(
     commands
         .spawn((
             field_bundle(10, 21, 1, 41, 30),
-            DespawnOnExit(NetworkState::Singleplayer),
+            DespawnOnExit(SessionState::Local),
             Predicted,
         ))
         .with_related::<FieldSlotOf>((
@@ -160,7 +160,7 @@ fn connect_socket(commands: &mut Commands, url: String) {
 fn connect(commands: &mut Commands, status: &str, transport: impl Bundle) {
     let client = commands
         .spawn((
-            DespawnOnExit(NetworkState::Multiplayer),
+            DespawnOnExit(SessionState::Online),
             Text::new(status),
             TextShadow {
                 offset: Vec2::splat(1.),

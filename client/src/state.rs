@@ -11,10 +11,10 @@ pub enum ClientState {
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, SubStates)]
 #[source(ClientState = ClientState::InGame)]
-pub enum NetworkState {
+pub enum SessionState {
     #[default]
-    Singleplayer,
-    Multiplayer,
+    Local,
+    Online,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, SubStates)]

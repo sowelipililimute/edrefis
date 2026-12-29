@@ -7,7 +7,7 @@ use crate::{
             label, screen_background, text_field, title,
         },
     },
-    state::NetworkState,
+    state::SessionState,
     ui::{events::Activated, *},
 };
 use bevy::{
@@ -42,7 +42,7 @@ enum Action {
 }
 
 #[derive(Resource)]
-struct PendingGame(NetworkState);
+struct PendingGame(SessionState);
 
 #[derive(Component, Clone, Debug)]
 struct UsernameInput;
@@ -55,10 +55,10 @@ fn update(
 ) {
     match event.event().message {
         Action::Singleplayer => {
-            commands.insert_resource(PendingGame(NetworkState::Singleplayer));
+            commands.insert_resource(PendingGame(SessionState::Local));
         }
         Action::Multiplayer => {
-            commands.insert_resource(PendingGame(NetworkState::Multiplayer));
+            commands.insert_resource(PendingGame(SessionState::Online));
         }
         Action::Settings => {
             next_state.set(ClientState::Options);
@@ -76,7 +76,7 @@ fn start_game(
     mut commands: Commands,
     pending: Res<PendingGame>,
     mut next_state: ResMut<NextState<ClientState>>,
-    mut next_network_state: ResMut<NextState<NetworkState>>,
+    mut next_network_state: ResMut<NextState<SessionState>>,
 ) {
     next_state.set(ClientState::InGame);
     next_network_state.set(pending.0);

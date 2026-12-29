@@ -4,7 +4,7 @@ use logic::profile::{Profile, ProfileChannel, SlotPlayer, StartDoubles, StartSol
 
 use crate::{
     scene::{seats::SeatLookuper, ui::button},
-    state::NetworkState,
+    state::SessionState,
     ui::{events::Activated, *},
 };
 
@@ -25,7 +25,7 @@ pub fn plugin(app: &mut App) {
         Update,
         (toggle_menu, update_player_list)
             .chain()
-            .run_if(in_state(NetworkState::Multiplayer)),
+            .run_if(in_state(SessionState::Online)),
     )
     .add_observer(on_action);
 }
@@ -42,7 +42,7 @@ fn toggle_menu(
     if wanted && menus.is_empty() {
         commands.spawn((
             LobbyMenu,
-            DespawnOnExit(NetworkState::Multiplayer),
+            DespawnOnExit(SessionState::Online),
             row(),
             spacing(4.),
             padding(10.),

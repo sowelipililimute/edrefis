@@ -17,7 +17,7 @@ use logic::{
 use crate::{
     input::{GameInputPlugin, KeyBindings},
     scene::{game::ProfileSettings, loader::LoadingAssets},
-    state::{ClientState, NetworkState, PauseState},
+    state::{ClientState, PauseState, SessionState},
     ui::colors,
 };
 
@@ -56,7 +56,7 @@ fn main() {
     .init_state::<ClientState>()
     .init_resource::<LoadingAssets>()
     .init_resource::<PredictionManager>()
-    .add_sub_state::<NetworkState>()
+    .add_sub_state::<SessionState>()
     .add_sub_state::<PauseState>()
     .add_plugins(scene::title::plugin)
     .add_plugins(scene::game::plugin)
