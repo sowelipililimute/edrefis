@@ -5,7 +5,10 @@ use bevy::{
     ui::Pressed,
 };
 
-use crate::ui::{Focused, transients::Focus, widgets};
+use crate::{
+    scene::directional_navigation::SeatNode,
+    ui::{Focused, transients::Focus, widgets},
+};
 
 use super::transients::{Base, Hover, Press, Transient, TransientlyStylable};
 
@@ -30,7 +33,7 @@ pub fn plugin(app: &mut App) {
 
 fn on_focus_event<T: EntityEvent>(
     event: On<T>,
-    q_focused: Query<Has<Focused>>,
+    q_focused: Query<Has<Focused>, Without<SeatNode>>,
     is_focused: IsFocusedHelper,
     mut commands: Commands,
 ) {
@@ -79,19 +82,19 @@ fn styles<T: TransientlyStylable>(
             new = &style.0;
         }
 
-        commands.entity(entity).insert(new.clone());
+        commands.entity(entity).try_insert(new.clone());
     }
 }
 
 fn sync_focus_visible(
-    q_focused: Query<(Entity, &Focused)>,
+    q_focused: Query<(Entity, &Focused), Without<SeatNode>>,
     is_focused: IsFocusedHelper,
     mut commands: Commands,
 ) {
     for (entity, focused) in &q_focused {
         let visible = is_focused.is_focus_visible(entity);
         if focused.0 != visible {
-            commands.entity(entity).insert(Focused(visible));
+            commands.entity(entity).try_insert(Focused(visible));
         }
     }
 }

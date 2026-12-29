@@ -16,10 +16,7 @@ use logic::{
     input::{FrameInputs, Input},
 };
 
-use crate::{
-    scene::seats::{Seat, SeatDevice},
-    state::PauseState,
-};
+use crate::scene::seats::{Seat, SeatDevice};
 
 pub struct GameInputPlugin;
 
@@ -36,9 +33,7 @@ impl Plugin for GameInputPlugin {
                 sample_net_inputs
                     .in_set(InputSystems::WriteClientInputs)
                     .after(EnhancedInputSystems::Apply),
-            )
-            .add_systems(OnEnter(PauseState::Paused), pause_inputs)
-            .add_systems(OnExit(PauseState::Paused), unpause_inputs);
+            );
     }
 }
 
@@ -243,22 +238,6 @@ fn refresh_player_bindings(
             seat.device,
             &key_bindings,
         );
-    }
-}
-
-fn pause_inputs(players: Query<Entity, With<LocallyControlledSlot>>, mut commands: Commands) {
-    for player in players {
-        commands
-            .entity(player)
-            .insert(ContextActivity::<LocallyControlledSlot>::INACTIVE);
-    }
-}
-
-fn unpause_inputs(players: Query<Entity, With<LocallyControlledSlot>>, mut commands: Commands) {
-    for player in players {
-        commands
-            .entity(player)
-            .insert(ContextActivity::<LocallyControlledSlot>::ACTIVE);
     }
 }
 

@@ -9,4 +9,5 @@ pub mod piece;
 pub mod profile;
 pub mod protocol;
 pub mod randomizer;
+pub mod room;
 pub mod well;

@@ -17,7 +17,7 @@ use logic::{
 use crate::{
     input::{GameInputPlugin, KeyBindings},
     scene::{game::ProfileSettings, loader::LoadingAssets},
-    state::{ClientState, PauseState, SessionState},
+    state::{ClientState, SessionState},
     ui::colors,
 };
 
@@ -57,14 +57,14 @@ fn main() {
     .init_resource::<LoadingAssets>()
     .init_resource::<PredictionManager>()
     .add_sub_state::<SessionState>()
-    .add_sub_state::<PauseState>()
     .add_plugins(scene::title::plugin)
     .add_plugins(scene::game::plugin)
+    .add_plugins(scene::local_room::plugin)
+    .add_plugins(scene::room_browser::plugin)
     .add_plugins(scene::settings::plugin)
-    .add_plugins(scene::menu::plugin)
-    .add_plugins(scene::lobby::plugin)
     .add_plugins(scene::loader::plugin)
     .add_plugins(scene::directional_navigation::plugin)
+    .add_plugins(scene::seat_menu::plugin)
     .add_plugins(scene::seats::plugin)
     .add_plugins(scene::toast::plugin)
     .add_plugins(ui::plugin)

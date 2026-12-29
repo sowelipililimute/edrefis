@@ -1,8 +1,9 @@
 pub mod directional_navigation;
 pub mod game;
 pub mod loader;
-pub mod lobby;
-pub mod menu;
+pub mod local_room;
+pub mod room_browser;
+pub mod seat_menu;
 pub mod seats;
 pub mod settings;
 pub mod title;

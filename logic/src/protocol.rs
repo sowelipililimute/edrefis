@@ -6,8 +6,12 @@ use lightyear::prelude::{input::native::InputPlugin, *};
 use crate::{
     field::{Field, FieldSlot, FieldSlotOf, FieldState, Level, NextPiece, SlotState},
     input::{FrameInputs, InputState},
-    profile::{EndGame, Join, Profile, ProfileChannel, SlotPlayer, StartDoubles, StartSolo},
+    profile::{Join, Profile, ProfileChannel, SlotPlayer},
     randomizer::Randomizer,
+    room::{
+        ClaimSlot, CreateRoom, EndGame, JoinRoom, LeaveRoom, PlayerOf, ReleaseSlot, Room,
+        RoomChannel, StartGame, WatcherOf,
+    },
     well::Well,
 };
 
@@ -41,6 +45,9 @@ impl Plugin for ProtocolPlugin {
         app.component::<Profile>().replicate();
         app.component::<SlotPlayer>().replicate();
         app.component::<Field>().replicate();
+        app.component::<Room>().replicate();
+        app.component::<PlayerOf>().replicate();
+        app.component::<WatcherOf>().replicate();
 
         app.add_channel::<ProfileChannel>(ChannelSettings {
             mode: ChannelMode::OrderedReliable(ReliableSettings::default()),
@@ -49,10 +56,27 @@ impl Plugin for ProtocolPlugin {
         .add_direction(NetworkDirection::ClientToServer);
         app.register_message::<Join>()
             .add_direction(NetworkDirection::ClientToServer);
-        app.register_message::<StartSolo>()
+
+        app.add_channel::<RoomChannel>(ChannelSettings {
+            mode: ChannelMode::OrderedReliable(ReliableSettings::default()),
+            ..default()
+        })
+        .add_direction(NetworkDirection::ClientToServer);
+
+        app.register_message::<CreateRoom>()
+            .add_direction(NetworkDirection::ClientToServer);
+        app.register_message::<JoinRoom>()
             .add_direction(NetworkDirection::ClientToServer)
             .add_map_entities();
-        app.register_message::<StartDoubles>()
+        app.register_message::<LeaveRoom>()
+            .add_direction(NetworkDirection::ClientToServer);
+        app.register_message::<ClaimSlot>()
+            .add_direction(NetworkDirection::ClientToServer)
+            .add_map_entities();
+        app.register_message::<ReleaseSlot>()
+            .add_direction(NetworkDirection::ClientToServer)
+            .add_map_entities();
+        app.register_message::<StartGame>()
             .add_direction(NetworkDirection::ClientToServer)
             .add_map_entities();
         app.register_message::<EndGame>()

@@ -16,11 +16,3 @@ pub enum SessionState {
     Local,
     Online,
 }
-
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default, SubStates)]
-#[source(ClientState = ClientState::InGame)]
-pub enum PauseState {
-    #[default]
-    Running,
-    Paused,
-}

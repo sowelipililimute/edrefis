@@ -1,50 +1,16 @@
 use bevy::{
-    ecs::system::SystemParam,
     input::{ButtonState, gamepad::GamepadButtonStateChangedEvent},
     prelude::*,
 };
 use bevy_enhanced_input::prelude::*;
-use lightyear::prelude::Controlled;
-use logic::profile::{Profile, SeatId};
+use logic::profile::SeatId;
 
-use crate::{
-    scene::{toast::ToastCommands, ui::label},
-    ui::events::Activated,
-};
+use crate::scene::{toast::ToastCommands, ui::label};
 
 #[derive(Component, Debug, Clone, PartialEq, Eq)]
 pub struct Seat {
     pub id: SeatId,
     pub device: SeatDevice,
-}
-
-#[derive(SystemParam)]
-pub struct SeatLookuper<'w, 's> {
-    q_seats: Query<'w, 's, &'static Seat>,
-    q_players: Query<'w, 's, (Entity, &'static Profile), With<Controlled>>,
-}
-
-impl<'w, 's> SeatLookuper<'w, 's> {
-    pub fn look_up_local<M: Send + Sync>(&self, activated: &Activated<M>) -> Option<&Seat> {
-        activated
-            .activator
-            .and_then(|it| self.q_seats.get(it).ok())
-            .or_else(|| {
-                self.q_seats
-                    .iter()
-                    .find(|seat| seat.device == SeatDevice::Keyboard)
-            })
-    }
-    pub fn look_up_net<M: Send + Sync>(
-        &self,
-        activated: &Activated<M>,
-    ) -> Option<(Entity, &Profile)> {
-        self.look_up_local(activated).and_then(|me| {
-            self.q_players
-                .iter()
-                .find(|(_, player)| player.seat == me.id)
-        })
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
