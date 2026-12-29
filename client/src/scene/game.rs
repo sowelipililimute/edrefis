@@ -7,9 +7,14 @@ use logic::{
     profile::{Profile, ProfileChannel},
 };
 
+use bevy_enhanced_input::prelude::*;
 use lightyear::prelude::{client::*, *};
 
-use crate::state::NetworkState;
+use crate::{
+    input::{MenuActivate, PlayerSeat, SeatPlayer},
+    scene::ui::header,
+    state::NetworkState,
+};
 
 const HOST: &str = "edrefis.blackquill.cc:8088";
 const WS_HOST: &str = "edrefis.blackquill.cc";
@@ -32,17 +37,53 @@ pub fn plugin(app: &mut App) {
             check_fallback.run_if(in_state(NetworkState::Multiplayer)),
         )
         .add_observer(on_connected)
-        .add_observer(on_disconnect);
+        .add_observer(on_disconnect)
+        .add_observer(on_start_singleplayer.run_if(in_state(NetworkState::Singleplayer)));
 }
 
+#[derive(Component)]
+struct StartPrompt;
+
 fn on_singleplayer(mut commands: Commands) {
+    commands.spawn((
+        StartPrompt,
+        DespawnOnExit(NetworkState::Singleplayer),
+        Node {
+            width: percent(100),
+            height: percent(100),
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            ..default()
+        },
+        children![header("press activate to start")],
+    ));
+}
+
+fn on_start_singleplayer(
+    activate: On<Complete<MenuActivate>>,
+    prompt: Option<Single<Entity, With<StartPrompt>>>,
+    mut commands: Commands,
+    q_seat_player: Query<Has<SeatPlayer>>,
+) {
+    if let Some(prompt) = prompt {
+        commands.entity(*prompt).despawn();
+    };
+
+    if q_seat_player.get(activate.context) == Ok(true) {
+        return;
+    }
+
     commands
         .spawn((
             field_bundle(10, 21, 1, 41, 30),
             DespawnOnExit(NetworkState::Singleplayer),
             Predicted,
         ))
-        .with_related::<FieldSlotOf>((field_slot_bundle(4, 3), Controlled));
+        .with_related::<FieldSlotOf>((
+            field_slot_bundle(4, 3),
+            Controlled,
+            PlayerSeat(activate.context),
+        ));
 }
 
 fn on_multiplayer(mut commands: Commands) {

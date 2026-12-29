@@ -1,6 +1,9 @@
 use crate::{
-    input::{AppInputs, BoundInput, KeyBindings, Pause},
-    scene::ui::{button, gradient_taper, header, item_row, screen_background},
+    input::{BoundInput, Pause},
+    scene::{
+        seats::Seat,
+        ui::{button, gradient_taper, header, item_row, screen_background},
+    },
     ui::*,
 };
 use bevy::{input_focus::AutoFocus, prelude::*};
@@ -18,8 +21,8 @@ use crate::{
 };
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Startup, on_startup)
-        .add_systems(OnEnter(PauseState::Paused), on_pause)
+    app.add_systems(OnEnter(PauseState::Paused), on_pause)
+        .add_observer(add_pause_actions)
         .add_observer(action)
         .add_observer(on_fire_pause)
         .add_observer(on_game_ended);
@@ -48,17 +51,11 @@ pub fn action(
     }
 }
 
-fn on_startup(mut commands: Commands, key_bindings: Res<KeyBindings>) {
+fn add_pause_actions(seat: On<Add<Seat>>, mut commands: Commands) {
     commands
-        .spawn((AppInputs,))
-        .with_related_entities::<ActionOf<AppInputs>>(|actions| {
-            actions
-                .spawn((Action::<Pause>::new(), BoundInput(Input::Start)))
-                .with_related_entities::<BindingOf>(|bindings| {
-                    for binding in key_bindings.bindings(Input::Start) {
-                        bindings.spawn(*binding);
-                    }
-                });
+        .entity(seat.entity)
+        .with_related_entities::<ActionOf<Seat>>(|actions| {
+            actions.spawn((Action::<Pause>::new(), BoundInput(Input::Start)));
         });
 }
 

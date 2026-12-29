@@ -146,7 +146,7 @@ fn setup(mut commands: Commands, assets: Res<TitleAssets>) {
                         map_children![item_row;
                             (
                                 button(),
-                                text("start singleplayer game"),
+                                text("play local"),
                                 events::on_activate(Action::Singleplayer),
                                 AutoFocus,
                                 TabIndex(0),
@@ -157,7 +157,7 @@ fn setup(mut commands: Commands, assets: Res<TitleAssets>) {
                                 children![
                                     (
                                         button(),
-                                        text("start multiplayer game"),
+                                        text("play online"),
                                         events::on_activate(Action::Multiplayer),
                                         TabIndex(1),
                                     ),

@@ -1,7 +1,10 @@
 use crate::{
     graphics::assets::{GameControllerAssets, KeyboardAssets, TitleAssets},
-    input::{AppInputs, KeyBindings},
-    scene::ui::{button, gradient_taper, header, item_padding, item_row, label, screen_background},
+    input::KeyBindings,
+    scene::{
+        seats::Seat,
+        ui::{button, gradient_taper, header, item_padding, item_row, label, screen_background},
+    },
     ui::*,
 };
 use bevy::{
@@ -56,7 +59,7 @@ pub struct InputButton(Input);
 
 fn update(
     event: On<Action>,
-    contexts: Query<Entity, With<ContextActivity<AppInputs>>>,
+    contexts: Query<Entity, With<ContextActivity<Seat>>>,
     mut next_state: ResMut<NextState<ClientState>>,
     mut input: ResMut<KeyBindings>,
     mut commands: Commands,
@@ -79,7 +82,7 @@ fn update(
             for context in &contexts {
                 commands
                     .entity(context)
-                    .insert(ContextActivity::<AppInputs>::INACTIVE);
+                    .insert(ContextActivity::<Seat>::INACTIVE);
             }
         }
     }
@@ -88,7 +91,7 @@ fn update(
 fn resume_app_inputs(
     keys: Res<ButtonInput<KeyCode>>,
     gamepads: Query<&Gamepad>,
-    contexts: Query<(Entity, &ContextActivity<AppInputs>)>,
+    contexts: Query<(Entity, &ContextActivity<Seat>)>,
     mut commands: Commands,
 ) {
     let held = keys.get_pressed().next().is_some()
@@ -102,7 +105,7 @@ fn resume_app_inputs(
         if !**active {
             commands
                 .entity(context)
-                .insert(ContextActivity::<AppInputs>::ACTIVE);
+                .insert(ContextActivity::<Seat>::ACTIVE);
         }
     }
 }

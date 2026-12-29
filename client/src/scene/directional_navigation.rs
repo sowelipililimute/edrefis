@@ -8,40 +8,31 @@ use bevy::{
 use bevy_enhanced_input::prelude::*;
 use logic::input::Input;
 
-use crate::input::{AppInputs, BoundInput, KeyBindings, MenuActivate, MenuMove};
+use crate::{
+    input::{BoundInput, MenuActivate, MenuMove},
+    scene::seats::Seat,
+};
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(Startup, on_startup)
+    app.add_observer(add_menu_actions)
         .add_observer(on_fire_menu_move)
         .add_observer(on_fire_menu_activate);
 }
 
-fn on_startup(mut commands: Commands, key_bindings: Res<KeyBindings>) {
+fn add_menu_actions(seat: On<Add<Seat>>, mut commands: Commands) {
     commands
-        .spawn((AppInputs,))
-        .with_related_entities::<ActionOf<AppInputs>>(|actions| {
+        .entity(seat.entity)
+        .with_related_entities::<ActionOf<Seat>>(|actions| {
             for it in [
                 (Input::Down, CompassOctant::South),
                 (Input::Left, CompassOctant::West),
                 (Input::Right, CompassOctant::East),
                 (Input::Up, CompassOctant::North),
             ] {
-                actions
-                    .spawn((Action::<MenuMove>::new(), MenuMove(it.1), BoundInput(it.0)))
-                    .with_related_entities::<BindingOf>(|bindings| {
-                        for binding in key_bindings.bindings(it.0) {
-                            bindings.spawn(*binding);
-                        }
-                    });
+                actions.spawn((Action::<MenuMove>::new(), MenuMove(it.1), BoundInput(it.0)));
             }
 
-            actions
-                .spawn((Action::<MenuActivate>::new(), BoundInput(Input::Activate)))
-                .with_related_entities::<BindingOf>(|bindings| {
-                    for binding in key_bindings.bindings(Input::Activate) {
-                        bindings.spawn(*binding);
-                    }
-                });
+            actions.spawn((Action::<MenuActivate>::new(), BoundInput(Input::Activate)));
         });
 }
 

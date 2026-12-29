@@ -16,20 +16,21 @@ use logic::{
     input::{FrameInputs, Input},
 };
 
-use crate::state::PauseState;
+use crate::{
+    scene::seats::{Seat, SeatDevice},
+    state::PauseState,
+};
 
 pub struct GameInputPlugin;
 
 impl Plugin for GameInputPlugin {
     fn build(&self, app: &mut App) {
         app.add_plugins(EnhancedInputPlugin)
-            .add_input_context_to::<FixedPreUpdate, LocalPlayer>()
-            .add_input_context::<AppInputs>()
-            .add_observer(bind_controls)
-            .add_systems(
-                Update,
-                on_controls_changed.run_if(resource_changed::<KeyBindings>),
-            )
+            .add_input_context_to::<FixedPreUpdate, LocallyControlledSlot>()
+            .add_input_context::<Seat>()
+            .add_observer(spawn_controls)
+            .add_systems(Update, refresh_player_bindings)
+            .add_systems(Update, refresh_seat_bindings)
             .add_systems(
                 FixedPreUpdate,
                 sample_net_inputs
@@ -42,10 +43,15 @@ impl Plugin for GameInputPlugin {
 }
 
 #[derive(Component)]
-pub struct AppInputs;
+pub struct LocallyControlledSlot;
 
 #[derive(Component)]
-pub struct LocalPlayer;
+#[relationship(relationship_target = SeatPlayer)]
+pub struct PlayerSeat(pub Entity);
+
+#[derive(Component)]
+#[relationship_target(relationship = PlayerSeat)]
+pub struct SeatPlayer(Entity);
 
 #[derive(InputAction)]
 #[action_output(bool)]
@@ -132,11 +138,17 @@ impl KeyBindings {
     }
 }
 
-fn bind_controls(
+fn spawn_controls(
     slot: On<Add<(Controlled, FieldSlot)>>,
-    slots: Query<(), (With<Controlled>, With<FieldSlot>, Without<LocalPlayer>)>,
+    slots: Query<
+        (),
+        (
+            With<Controlled>,
+            With<FieldSlot>,
+            Without<LocallyControlledSlot>,
+        ),
+    >,
     mut commands: Commands,
-    key_bindings: Res<KeyBindings>,
 ) {
     if !slots.contains(slot.entity) {
         return;
@@ -145,59 +157,114 @@ fn bind_controls(
     commands
         .entity(slot.entity)
         .insert((
-            LocalPlayer,
+            LocallyControlledSlot,
             InputMarker::<FrameInputs>::default(),
             ActionState::<FrameInputs>::default(),
         ))
-        .with_related_entities::<ActionOf<LocalPlayer>>(|actions| {
+        .with_related_entities::<ActionOf<LocallyControlledSlot>>(|actions| {
             for input in Input::ALL {
-                actions
-                    .spawn((Action::<NetInput>::new(), BoundInput(input)))
-                    .with_related_entities::<BindingOf>(|bindings| {
-                        for binding in key_bindings.bindings(input) {
-                            bindings.spawn(*binding);
-                        }
-                    });
+                actions.spawn((
+                    Action::<NetInput>::new(),
+                    BoundInput(input),
+                    ActionSettings {
+                        require_reset: true,
+                        ..default()
+                    },
+                ));
             }
         });
 }
 
-fn on_controls_changed(
-    q_actions: Query<(Entity, &BoundInput, &Bindings)>,
-    mut commands: Commands,
-    key_bindings: Res<KeyBindings>,
+fn rebuild_bindings<'a>(
+    commands: &mut Commands,
+    actions: impl Iterator<Item = (Entity, &'a BoundInput)>,
+    device: SeatDevice,
+    key_bindings: &KeyBindings,
 ) {
-    for (entity, action, bindings) in &q_actions {
-        for binding in bindings {
-            commands.entity(binding).despawn();
+    for (action, input) in actions {
+        commands
+            .entity(action)
+            .despawn_related::<Bindings>()
+            .with_related_entities::<BindingOf>(|bindings| {
+                for binding in key_bindings.bindings(input.0) {
+                    if device.allows(binding) {
+                        bindings.spawn(*binding);
+                    }
+                }
+            });
+    }
+}
+
+fn refresh_seat_bindings(
+    seats: Query<(Entity, Ref<Seat>, &Actions<Seat>)>,
+    actions: Query<(Entity, &BoundInput)>,
+    key_bindings: Res<KeyBindings>,
+    mut commands: Commands,
+) {
+    for (entity, seat, seat_actions) in &seats {
+        if !seat.is_changed() && !key_bindings.is_changed() {
+            continue;
         }
-        let mut cmds = commands.entity(entity);
-        cmds.with_related_entities::<BindingOf>(|bindings| {
-            for binding in key_bindings.bindings(action.0) {
-                bindings.spawn(*binding);
-            }
-        });
+        commands.entity(entity).insert(seat.device.gamepad());
+        rebuild_bindings(
+            &mut commands,
+            actions.iter_many(seat_actions).flatten(),
+            seat.device,
+            &key_bindings,
+        );
     }
 }
 
-fn pause_inputs(players: Query<Entity, With<LocalPlayer>>, mut commands: Commands) {
-    for player in players {
-        commands
-            .entity(player)
-            .insert(ContextActivity::<LocalPlayer>::INACTIVE);
+fn refresh_player_bindings(
+    players: Query<(Entity, Option<&PlayerSeat>, &Actions<LocallyControlledSlot>)>,
+    changed_players: Query<(), Or<(Added<LocallyControlledSlot>, Changed<PlayerSeat>)>>,
+    seats: Query<Ref<Seat>>,
+    actions: Query<(Entity, &BoundInput)>,
+    key_bindings: Res<KeyBindings>,
+    mut commands: Commands,
+) {
+    for (player, player_seat, player_actions) in &players {
+        let seat = player_seat.and_then(|seat| seats.get(seat.0).ok());
+        let changed = key_bindings.is_changed()
+            || changed_players.contains(player)
+            || seat.as_ref().is_some_and(|seat| seat.is_changed());
+        if !changed {
+            continue;
+        }
+
+        let device = seat.map_or(SeatDevice::Any, |seat| seat.device);
+        commands.entity(player).insert(device.gamepad());
+
+        rebuild_bindings(
+            &mut commands,
+            actions.iter_many(player_actions).flatten(),
+            device,
+            &key_bindings,
+        );
     }
 }
 
-fn unpause_inputs(players: Query<Entity, With<LocalPlayer>>, mut commands: Commands) {
+fn pause_inputs(players: Query<Entity, With<LocallyControlledSlot>>, mut commands: Commands) {
     for player in players {
         commands
             .entity(player)
-            .insert(ContextActivity::<LocalPlayer>::ACTIVE);
+            .insert(ContextActivity::<LocallyControlledSlot>::INACTIVE);
+    }
+}
+
+fn unpause_inputs(players: Query<Entity, With<LocallyControlledSlot>>, mut commands: Commands) {
+    for player in players {
+        commands
+            .entity(player)
+            .insert(ContextActivity::<LocallyControlledSlot>::ACTIVE);
     }
 }
 
 fn sample_net_inputs(
-    mut fields: Query<(&mut ActionState<FrameInputs>, &Actions<LocalPlayer>)>,
+    mut fields: Query<(
+        &mut ActionState<FrameInputs>,
+        &Actions<LocallyControlledSlot>,
+    )>,
     held: Query<(&BoundInput, &Action<NetInput>)>,
 ) {
     for (mut state, actions) in &mut fields {

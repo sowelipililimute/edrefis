@@ -65,6 +65,7 @@ fn main() {
     .add_plugins(scene::lobby::plugin)
     .add_plugins(scene::loader::plugin)
     .add_plugins(scene::directional_navigation::plugin)
+    .add_plugins(scene::seats::plugin)
     .add_plugins(ui::plugin)
     .add_plugins(graphics::assets::plugin)
     .add_plugins(graphics::background::plugin)
