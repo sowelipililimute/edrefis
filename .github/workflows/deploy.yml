@@ -1,0 +1,71 @@
+name: Deploy
+
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+
+concurrency: production
+
+jobs:
+  deploy:
+    runs-on: ubuntu-24.04
+    environment: production
+    steps:
+      - name: Find successful builds for the selected commit
+        id: builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for component in server web-client; do
+            workflow="build-$component.yml"
+            run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$GITHUB_SHA&status=success" |
+              jq -r --arg repo "$GITHUB_REPOSITORY" '
+                first(.workflow_runs[] | select(.head_repository.full_name == $repo and
+                  (.event == "push" or .event == "workflow_dispatch")) | .id) // empty')
+            if [[ -z "$run_id" ]]; then
+              echo "::error::No successful $workflow run for $GITHUB_SHA. Finish both builds before deploying."
+              exit 1
+            fi
+            echo "$component=$run_id" >> "$GITHUB_OUTPUT"
+            echo "$workflow: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run_id"
+          done
+
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.builds.outputs.server }}
+          name: edrefis-server-linux-x86_64.tar.gz
+          skip-decompress: true
+
+      - uses: actions/download-artifact@v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ steps.builds.outputs.web-client }}
+          name: edrefis-client-web.zip
+          skip-decompress: true
+
+      - name: Extract artifacts
+        run: |
+          tar -xzf edrefis-server-linux-x86_64.tar.gz
+          unzip edrefis-client-web.zip -d web
+
+      - name: Deploy over SSH
+        env:
+          DEPLOY_TARGET: ${{ vars.DEPLOY_TARGET }}
+          WEB_DIR: ${{ vars.WEB_DIR }}
+          SERVER_PATH: ${{ vars.SERVER_PATH }}
+          RESTART_COMMAND: ${{ vars.RESTART_COMMAND }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          : "${DEPLOY_TARGET:?}" "${WEB_DIR:?}" "${SERVER_PATH:?}" "${RESTART_COMMAND:?}" "${SSH_PRIVATE_KEY:?}" "${SSH_KNOWN_HOSTS:?}"
+          install -d -m 700 ~/.ssh
+          umask 077
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          export RSYNC_RSH='ssh -o BatchMode=yes -o StrictHostKeyChecking=yes'
+          rsync -a --checksum server "$DEPLOY_TARGET:$SERVER_PATH"
+          rsync -a --checksum --delay-updates web/ "$DEPLOY_TARGET:${WEB_DIR%/}/"
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_TARGET" "$RESTART_COMMAND"
