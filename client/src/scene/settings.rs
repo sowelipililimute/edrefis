@@ -29,10 +29,14 @@ pub fn plugin(app: &mut App) {
             (
                 on_key_press.run_if(resource_changed::<ButtonInput<KeyCode>>),
                 on_gamepad_press,
-                rename_input_button.run_if(
-                    resource_changed::<KeyBindings>
-                        .or_else(resource_changed_or_removed::<RebindingInput>),
-                ),
+                (
+                    rename_input_button.run_if(
+                        resource_changed::<KeyBindings>
+                            .or_else(resource_changed_or_removed::<RebindingInput>),
+                    ),
+                    update_icon_focus,
+                )
+                    .chain(),
                 resume_app_inputs.run_if(not(resource_exists::<RebindingInput>)),
             ),
         )
@@ -145,14 +149,36 @@ fn on_gamepad_press(
     }
 }
 
+#[derive(Component)]
+struct FocusIcon {
+    normal: Handle<Image>,
+    focused: Handle<Image>,
+}
+
+fn update_icon_focus(
+    buttons: Query<(&Focused, &Children), Or<(Changed<Focused>, Changed<Children>)>>,
+    mut icons: Query<(&FocusIcon, &mut ImageNode)>,
+) {
+    for (focus, children) in &buttons {
+        for child in children {
+            if let Ok((icon, mut image)) = icons.get_mut(*child) {
+                image.image = if focus.0 { &icon.focused } else { &icon.normal }.clone();
+            }
+        }
+    }
+}
+
 fn input_icon(
     keyboard: &Res<KeyboardAssets>,
     controller: &Res<GameControllerAssets>,
     binding: &Binding,
-) -> Option<Handle<Image>> {
+) -> Option<(Handle<Image>, Option<Handle<Image>>)> {
     match binding {
-        Binding::Keyboard { key, .. } => keyboard.images.get(key).cloned(),
-        Binding::GamepadButton(gamepad_button) => controller.xbox.get(gamepad_button).cloned(),
+        Binding::Keyboard { key, .. } => Some((keyboard.images.get(key)?.clone(), None)),
+        Binding::GamepadButton(button) => Some((
+            controller.xbox.get(button)?.clone(),
+            controller.xbox_focused.get(button).cloned(),
+        )),
         _ => None,
     }
 }
@@ -183,15 +209,18 @@ fn node_content(
                 parent.spawn(text("rebinding..."));
             }
             Some(icons) => {
-                for icon in icons {
-                    parent.spawn((
-                        ImageNode::new(icon),
+                for (normal, focused) in icons {
+                    let mut icon = parent.spawn((
+                        ImageNode::new(normal.clone()),
                         Node {
                             width: px(48),
                             height: px(48),
                             ..default()
                         },
                     ));
+                    if let Some(focused) = focused {
+                        icon.insert(FocusIcon { normal, focused });
+                    }
                 }
             }
         },

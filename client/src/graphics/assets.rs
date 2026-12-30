@@ -331,6 +331,7 @@ const KEYBOARD_ASSETS: &[(KeyCode, &str)] = &[
 #[derive(Resource)]
 pub struct GameControllerAssets {
     pub xbox: HashMap<GamepadButton, Handle<Image>>,
+    pub xbox_focused: HashMap<GamepadButton, Handle<Image>>,
 }
 
 const XBOX_ASSETS: &[(GamepadButton, &str)] = &[
@@ -360,6 +361,29 @@ const XBOX_ASSETS: &[(GamepadButton, &str)] = &[
     (GamepadButton::DPadDown, "gfx/controls/XBox/DPadDown.png"),
     (GamepadButton::DPadLeft, "gfx/controls/XBox/DPadLeft.png"),
     (GamepadButton::DPadRight, "gfx/controls/XBox/DPadRight.png"),
+];
+
+const XBOX_FOCUSED_ASSETS: &[(GamepadButton, &str)] = &[
+    (GamepadButton::South, "gfx/controls/XBox/Focused/South.png"),
+    (GamepadButton::East, "gfx/controls/XBox/Focused/East.png"),
+    (GamepadButton::North, "gfx/controls/XBox/Focused/North.png"),
+    (GamepadButton::West, "gfx/controls/XBox/Focused/West.png"),
+    (
+        GamepadButton::DPadUp,
+        "gfx/controls/XBox/Focused/DPadUp.png",
+    ),
+    (
+        GamepadButton::DPadDown,
+        "gfx/controls/XBox/Focused/DPadDown.png",
+    ),
+    (
+        GamepadButton::DPadLeft,
+        "gfx/controls/XBox/Focused/DPadLeft.png",
+    ),
+    (
+        GamepadButton::DPadRight,
+        "gfx/controls/XBox/Focused/DPadRight.png",
+    ),
 ];
 
 #[derive(Resource)]
@@ -498,6 +522,11 @@ fn load(
         .map(|it| (it.0, tracker.track(assets.load(it.1))))
         .collect();
 
+    let xbox_focused: HashMap<GamepadButton, Handle<Image>> = XBOX_FOCUSED_ASSETS
+        .iter()
+        .map(|it| (it.0, tracker.track(assets.load(it.1))))
+        .collect();
+
     commands.insert_resource(KeyboardAssets { images: keyboard });
-    commands.insert_resource(GameControllerAssets { xbox });
+    commands.insert_resource(GameControllerAssets { xbox, xbox_focused });
 }
