@@ -1,5 +1,6 @@
 mod graphics;
 mod input;
+mod net;
 mod scene;
 mod state;
 mod ui;
@@ -16,6 +17,7 @@ use logic::{
 
 use crate::{
     input::{GameInputPlugin, KeyBindings},
+    net::{MAX_LAG_TICKS, update_lag_wait},
     scene::{game::ProfileSettings, loader::LoadingAssets},
     state::{ClientState, SessionState},
     ui::colors,
@@ -56,6 +58,13 @@ fn main() {
     .init_state::<ClientState>()
     .init_resource::<LoadingAssets>()
     .init_resource::<PredictionManager>()
+    .insert_resource(
+        InputTimelineConfig::default().with_input_delay(client::InputDelayConfig {
+            minimum_input_delay_ticks: 0,
+            maximum_input_delay_before_prediction: 0,
+            maximum_predicted_ticks: MAX_LAG_TICKS,
+        }),
+    )
     .add_sub_state::<SessionState>()
     .add_plugins(scene::title::plugin)
     .add_plugins(scene::game::plugin)
@@ -67,6 +76,7 @@ fn main() {
     .add_plugins(scene::seat_menu::plugin)
     .add_plugins(scene::seats::plugin)
     .add_plugins(scene::toast::plugin)
+    .add_plugins(scene::ping::plugin)
     .add_plugins(ui::plugin)
     .add_plugins(graphics::assets::plugin)
     .add_plugins(graphics::background::plugin)
@@ -76,7 +86,13 @@ fn main() {
     .insert_resource(ClearColor(colors::BLACK))
     .add_systems(Startup, |mut commands: Commands| {
         commands.spawn(Camera2d);
-    });
+    })
+    .add_systems(
+        PostUpdate,
+        update_lag_wait
+            .after(ReplicationSystems::Receive)
+            .after(SyncSystems::Sync),
+    );
 
     app.run();
 }

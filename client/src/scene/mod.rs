@@ -2,6 +2,7 @@ pub mod directional_navigation;
 pub mod game;
 pub mod loader;
 pub mod local_room;
+pub mod ping;
 pub mod room_browser;
 pub mod seat_menu;
 pub mod seats;
